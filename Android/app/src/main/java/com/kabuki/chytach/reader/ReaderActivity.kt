@@ -28,6 +28,7 @@ import androidx.fragment.app.commitNow
 import androidx.lifecycle.lifecycleScope
 import com.kabuki.chytach.ChytachApplication
 import com.kabuki.chytach.R
+import com.kabuki.chytach.book.BookAccessLost
 import com.kabuki.chytach.library.BookLibrary
 import com.kabuki.chytach.library.BookRecord
 import com.kabuki.chytach.support.DonationSheet
@@ -291,7 +292,13 @@ class ReaderActivity : AppCompatActivity() {
                     showNavigator(opened, book)
                 }
                 .onFailure { error ->
-                    showError(error.message ?: getString(R.string.open_failed), book)
+                    // Втрачений дозвіл — єдина невдача, яку людина може
+                    // виправити сама, тож для неї є свій перекладений рядок.
+                    val message = when (error) {
+                        is BookAccessLost -> getString(R.string.book_unavailable)
+                        else -> error.message.ifBlank { getString(R.string.open_failed) }
+                    }
+                    showError(message, book)
                 }
         }
     }

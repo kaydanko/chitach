@@ -80,85 +80,99 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
-        <!-- Початковий екран: видно, доки не відкрито жодної книги. -->
-        <LinearLayout
+        <!-- Початковий екран: видно, доки не відкрито жодної книги.
+
+             Згортається ради альбомної орієнтації: на низькому екрані стовпчик із
+             текстом помилки не вміщається, і нижня кнопка обтиналася. `fillViewport`
+             лишає вміст посередині, доки місця вистачає. -->
+        <ScrollView
             android:id="@+id/start_panel"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:gravity="center"
-            android:padding="32dp"
+            android:fillViewport="true"
             android:background="@color/void_background"
             android:visibility="gone">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/app_name"
-                android:textColor="@color/on_void"
-                android:textSize="34sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:layout_marginBottom="40dp"
-                android:text="@string/start_hint"
-                android:textColor="@color/on_void"
-                android:alpha="0.6"
-                android:textSize="15sp" />
-
-            <Button
-                android:id="@+id/open_book"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minWidth="220dp"
-                android:backgroundTint="@color/paper"
-                android:textColor="@color/ink"
-                android:text="@string/open_book" />
-
             <LinearLayout
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginTop="28dp">
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="32dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/app_name"
+                    android:textColor="@color/on_void"
+                    android:textSize="34sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginBottom="40dp"
+                    android:text="@string/start_hint"
+                    android:textColor="@color/on_void"
+                    android:alpha="0.6"
+                    android:textSize="15sp" />
+
+                <!-- Помилка стоїть у потоці панелі, а не над нею: сусідом у
+                     `FrameLayout` вона лягала просто на кнопку. Місце саме тут, бо
+                     спершу йде чому книги немає, а одразу під тим — чим це виправити. -->
+                <TextView
+                    android:id="@+id/error_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="24dp"
+                    android:gravity="center"
+                    android:lineSpacingMultiplier="1.2"
+                    android:textColor="@color/on_void"
+                    android:visibility="gone" />
 
                 <Button
-                    android:id="@+id/language_uk"
+                    android:id="@+id/open_book"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="220dp"
+                    android:backgroundTint="@color/paper"
+                    android:textColor="@color/ink"
+                    android:text="@string/open_book" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="28dp">
+
+                    <Button
+                        android:id="@+id/language_uk"
+                        style="?android:attr/borderlessButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/on_void"
+                        android:text="@string/language_uk" />
+
+                    <Button
+                        android:id="@+id/language_en"
+                        style="?android:attr/borderlessButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/on_void"
+                        android:text="@string/language_en" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/open_sample"
                     style="?android:attr/borderlessButtonStyle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
                     android:textColor="@color/on_void"
-                    android:text="@string/language_uk" />
-
-                <Button
-                    android:id="@+id/language_en"
-                    style="?android:attr/borderlessButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textColor="@color/on_void"
-                    android:text="@string/language_en" />
+                    android:alpha="0.7"
+                    android:text="@string/open_sample" />
             </LinearLayout>
-
-            <Button
-                android:id="@+id/open_sample"
-                style="?android:attr/borderlessButtonStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:textColor="@color/on_void"
-                android:alpha="0.7"
-                android:text="@string/open_sample" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/error_label"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:padding="32dp"
-            android:textColor="@color/on_void"
-            android:visibility="gone" />
+        </ScrollView>
     </FrameLayout>
 
     <!-- Підвал: стрибки на краї книги й повзунок поступу. -->

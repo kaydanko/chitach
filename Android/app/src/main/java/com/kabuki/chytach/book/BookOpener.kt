@@ -10,6 +10,7 @@ import java.io.File
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.util.AbsoluteUrl
 import org.readium.r2.shared.util.Error
+import org.readium.r2.shared.util.ThrowableError
 import org.readium.r2.shared.util.Try
 import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.shared.util.getOrElse
@@ -18,6 +19,19 @@ import org.readium.r2.shared.util.toAbsoluteUrl
 import org.readium.r2.shared.util.toUrl
 import org.readium.r2.streamer.PublicationOpener
 import org.readium.r2.streamer.parser.DefaultPublicationParser
+
+/**
+ * Доступу до книги більше немає, хоч адресу ми й памʼятаємо.
+ *
+ * Окремий тип, а не готовий текст: мова інтерфейсу в читалці своя,
+ * незалежна від системної, і рядок для людини добирає екран — `Application`
+ * до API 33 віддав би системну мову. Сам виняток лишається в `cause`,
+ * щоб його було видно в журналі.
+ */
+class BookAccessLost(error: SecurityException) : Error {
+    override val message: String = "Доступ до книги втрачено"
+    override val cause: Error = ThrowableError(error)
+}
 
 /**
  * Відкриття книги: файл на диску → `Publication`.
@@ -43,9 +57,18 @@ class BookOpener(private val application: Application) {
      * Формати, яких Readium не знає, спершу стають EPUB: конвертер читає
      * байти, складає архів і кладе його в кеш. Далі книга відкривається
      * звичайним шляхом — окремої гілки для конвертованих форматів немає.
+     *
+     * Книга, до якої втрачено доступ, — звичайна невдача, а не виняток:
+     * див. [BookAccessLost].
      */
     suspend fun open(book: Uri): Try<Publication, Error> {
-        val name = displayName(book)
+        // Імʼя файлу вже йде до провайдера, тож на мертвій адресі він
+        // скаржиться першим — ще до того, як до книги дійде Readium.
+        val name = try {
+            displayName(book)
+        } catch (error: SecurityException) {
+            return Try.failure(BookAccessLost(error))
+        }
         val extension = name.substringAfterLast('.', "").lowercase()
 
         if (extension in TextConverter.EXTENSIONS ||
@@ -90,6 +113,8 @@ class BookOpener(private val application: Application) {
             file.writeBytes(epub)
 
             Try.success(file.toUrl(isDirectory = false))
+        } catch (error: SecurityException) {
+            Try.failure(BookAccessLost(error))
         } catch (error: Exception) {
             Try.failure(
                 org.readium.r2.shared.util.DebugError(error.message ?: "Не вдалося конвертувати")
@@ -109,17 +134,35 @@ class BookOpener(private val application: Application) {
         return book.lastPathSegment?.substringAfterLast('/') ?: book.toString()
     }
 
+    /**
+     * Відкриває книгу за готовою адресою.
+     *
+     * `SecurityException` тут ловиться навмисно. Дозвіл на `content://`
+     * живе не завжди: читалка просить лишити його назавжди, але пошта
+     * та «Файли» часто дають доступ лише на один раз, і після перезапуску
+     * система кидає виняток просто з `openInputStream` — уже всередині
+     * Readium. Неперехопленим він ішов би крізь корутину нагору й валив
+     * застосунок замість того, щоб показати панель із помилкою.
+     */
     suspend fun open(url: AbsoluteUrl): Try<Publication, Error> {
-        val asset = assetRetriever.retrieve(url)
-            .getOrElse { return Try.failure(it) }
+        val asset = try {
+            assetRetriever.retrieve(url)
+                .getOrElse { return Try.failure(it) }
+        } catch (error: SecurityException) {
+            return Try.failure(BookAccessLost(error))
+        }
 
-        val publication = publicationOpener.open(asset, allowUserInteraction = false)
-            .getOrElse {
-                asset.close()
-                return Try.failure(it)
-            }
-
-        return Try.success(publication)
+        return try {
+            val publication = publicationOpener.open(asset, allowUserInteraction = false)
+                .getOrElse {
+                    asset.close()
+                    return Try.failure(it)
+                }
+            Try.success(publication)
+        } catch (error: SecurityException) {
+            asset.close()
+            Try.failure(BookAccessLost(error))
+        }
     }
 
     /**
