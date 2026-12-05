@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Build
 import android.os.IBinder
+import android.os.Process
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -36,6 +37,8 @@ import org.readium.r2.shared.ExperimentalReadiumApi
  *
  * `exported` у манифесті не випадкове: до сеансу чіпляється не наш код, а
  * система — кнопки на заблокованому екрані, на навушниках і в автомобілі.
+ * Але відчинені двері треба з кимось: хто саме проходить, вирішує
+ * `connectionGuard`.
  */
 @kotlin.OptIn(ExperimentalReadiumApi::class)
 @OptIn(UnstableApi::class)
@@ -70,6 +73,7 @@ class SpeechService : MediaSessionService() {
             val mediaSession =
                 MediaSession.Builder(applicationContext, navigator.asMedia3Player())
                     .setSessionActivity(readerIntent())
+                    .setCallback(connectionGuard())
                     .setId(SESSION_ID)
                     .build()
 
@@ -184,6 +188,44 @@ class SpeechService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
         binder.session.value?.mediaSession
+
+    /**
+     * Кого пускаємо до сеансу.
+     *
+     * Служба мусить бути `exported`, інакше до неї не дістанеться ні
+     * заблокований екран, ні навушники. Але разом із ними дістається будь-який
+     * застосунок на пристрої, а сеанс віддає назву й автора книги та приймає
+     * «пауза», «далі», «спинити». Тобто сусідній застосунок міг би дізнатися,
+     * що саме ви слухаєте, і заткнути голос посеред речення. На екрані
+     * підтримки написано «без збору даних», і це стосується не лише наших
+     * серверів, яких немає.
+     *
+     * Пускаємо чотирьох. Себе — за `uid`, а не за назвою пакунка: назву
+     * сторонній може просто написати, `uid` видає система. Системних
+     * керувальників — тих, кому вона сама дала право на медіа: заблокований
+     * екран, навушники, Bluetooth, голосовий помічник. І автомобільні голови,
+     * бо кнопки в машині ми обіцяли.
+     *
+     * Решті — `reject()`. Для них служби ніби й немає.
+     */
+    private fun connectionGuard() = object : MediaSession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            val welcome = controller.uid == Process.myUid() ||
+                controller.isTrusted ||
+                session.isMediaNotificationController(controller) ||
+                session.isAutomotiveController(controller) ||
+                session.isAutoCompanionController(controller)
+
+            return if (welcome) {
+                MediaSession.ConnectionResult.AcceptedResultBuilder(session).build()
+            } else {
+                MediaSession.ConnectionResult.reject()
+            }
+        }
+    }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
