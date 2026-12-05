@@ -80,6 +80,30 @@ struct StressDictionaryTests {
         #expect(stress.stresses(for: "") == nil)
     }
 
+    @Test("Позиція вказує на саму голосну, а не на символ після неї")
+    func positionPointsAtVowel() throws {
+        let stress = try dictionary()
+        // Конвенція легко перевертається при переписуванні експортера, а
+        // перевернута вона зсуває наголос на одну літеру в кожному слові й
+        // нічого при цьому не ламає. Тому прибиваємо її тестом.
+        let vowels = Set("аеєиіїоуюяАЕЄИІЇОУЮЯ")
+        for word in ["вода", "столи", "ґітара", "аби-аби", "абразивно-кавітаційна"] {
+            guard let positions = stress.stresses(for: word) else {
+                Issue.record("словник не знає «\(word)»")
+                continue
+            }
+            let letters = Array(word)
+            for position in positions {
+                #expect(position >= 1 && position <= letters.count, "\(word): \(position)")
+                guard position >= 1, position <= letters.count else { continue }
+                #expect(
+                    vowels.contains(letters[position - 1]),
+                    "«\(word)» позиція \(position) вказує на «\(letters[position - 1])»"
+                )
+            }
+        }
+    }
+
     @Test("Односкладові слова теж знайдені, якщо словник їх знає")
     func shortWords() throws {
         let stress = try dictionary()
