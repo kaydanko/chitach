@@ -65,7 +65,8 @@ struct NavigatorIntegrationTests {
         let host = ReaderHostViewController(
             navigator: navigator,
             bookURL: bookURL,
-            startsTwoColumns: false
+            startsTwoColumns: false,
+            speechSettings: SpeechSettings()
         )
 
         beforeShow(host)
