@@ -54,4 +54,47 @@
     <string name="support">Support the project</string>
     <string name="language_uk">Українська</string>
     <string name="language_en">English</string>
+
+    <!-- Read aloud -->
+    <string name="speech_title">Read aloud</string>
+    <string name="read_aloud">Read aloud</string>
+    <string name="speech_settings">Voice and speed</string>
+    <string name="speech_pause">Pause</string>
+    <string name="speech_resume">Keep reading</string>
+    <string name="speech_previous">Previous sentence</string>
+    <string name="speech_next">Next sentence</string>
+    <string name="speech_stop">Stop reading</string>
+    <string name="read_from_here">Read from here</string>
+    <string name="copy_selection">Copy</string>
+    <string name="share_selection">Share</string>
+
+    <string name="voice">Voice</string>
+    <string name="voice_system">System</string>
+    <string name="voice_numbered">Voice %1$d</string>
+    <string name="voice_female">female</string>
+    <string name="voice_male">male</string>
+    <string name="voice_quality_high">high quality</string>
+    <string name="voice_quality_low">low quality</string>
+    <string name="voice_unnamed_note">Android reports neither a voice\'s name nor its gender. So they are simply numbered here — tap one and it says a few words.</string>
+    <string name="voice_missing">The system has no voice for this book.</string>
+    <string name="voice_missing_note">Voice data is downloaded separately. The button below takes you straight to it in the system settings.</string>
+    <string name="voice_install">Download a voice</string>
+
+    <string name="speed">Speed</string>
+    <string name="speed_normal">Normal</string>
+    <string name="speed_value">×%1$s</string>
+
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="sleep_never">Never</string>
+    <string name="sleep_after">In %1$d min</string>
+    <string name="sleep_note">By default the book is read to the end: if you fell asleep listening, that was your call, not a bug.</string>
+    <string name="sleep_timer_on">Sleep timer is on</string>
+
+    <string name="speech_background">Locked screen</string>
+    <string name="speech_background_note">Off — reading pauses when the screen locks or the app goes to the background.</string>
+
+    <string name="how_to_start">How to start</string>
+    <string name="how_to_start_note">A long press on the text opens a menu with “Read from here” — and the book is read from that paragraph.</string>
+
+    <string name="speech_failed">Read aloud could not start</string>
 </resources>

@@ -28,6 +28,9 @@ android {
         versionCode = 3
         versionName = "0.3.0"
 
+        // Потрібен лише для заміру темпу мовлення — див.
+        // `MeasureSpeechRateTest`. У застосунок не потрапляє.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     androidResources {
@@ -74,6 +77,12 @@ dependencies {
     implementation("org.readium.kotlin-toolkit:readium-shared:$readium")
     implementation("org.readium.kotlin-toolkit:readium-streamer:$readium")
     implementation("org.readium.kotlin-toolkit:readium-navigator:$readium")
+    implementation("org.readium.kotlin-toolkit:readium-navigator-media-tts:$readium")
+
+    // media3 тулкіт тягне як `runtime`: читалці його класи потрібні на
+    // компіляції, бо віджет на заблокованому екрані — це наш власний
+    // MediaSessionService. Версія та сама, якою збирали тулкіт.
+    implementation("androidx.media3:media3-session:1.11.0")
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
@@ -83,4 +92,7 @@ dependencies {
     implementation("androidx.fragment:fragment-ktx:1.9.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")
     implementation("com.google.android.material:material:1.14.0")
+
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
 }
