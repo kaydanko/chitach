@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
-"""Словник наголосів із myVoiceGenerator → ресурс застосунку.
+"""Словник наголосів → ресурс застосунку.
+
+Джерел два, і читаються вони по порядку. Перше — `uk_stress_dict.txt` із
+myVoiceGenerator (ULIF через `ukrainian-word-stress` плюс Вікісловник).
+Друге — `Scripts/uk-stress-corpus.txt`, видобуте з корпусу Open TTS
+Ukrainian під Apache 2.0; там лише форми, яких у першому немає. Порядок
+важить: де джерела розходяться, виграє перше, бо в нього зміряні 99,61%
+точності проти одного розмітчика на архаїчних текстах.
 
 Запускається вручну, коли словник оновили: він оновлюється разом із версією
 застосунку (див. PLAN-TTS.md), а не сам собою. Застосунок нічого не тягне з
 мережі — на екрані підтримки написано «без збору даних».
 
-    Scripts/export-stress-dictionary.py [--source ШЛЯХ] [--out ШЛЯХ]
+    Scripts/export-stress-dictionary.py [--source ШЛЯХ] [--extra ШЛЯХ ...] [--out ШЛЯХ]
 
 Вихід — `Sources/Resources/uk-stress.bin.xz`, його й комітимо. Розпаковує
 його `Scripts/unpack-stress-dictionary.py` під час збірки: у git лежить 1,7 МБ,
@@ -91,9 +98,19 @@ def one_stress_per_word(form: str, positions: tuple[int, ...]) -> bool:
     return all(count == 1 for count in counts.values())
 
 
-def read_source(path: pathlib.Path) -> list[tuple[str, tuple[int, ...]]]:
+def read_sources(paths: list[pathlib.Path]) -> list[tuple[str, tuple[int, ...]]]:
+    """Читає джерела по порядку. Де вони розходяться, виграє раніше прочитане."""
     entries: dict[str, tuple[int, ...]] = {}
+    for path in paths:
+        before = len(entries)
+        read_into(entries, path)
+        print(f"    з них нових: {len(entries) - before}")
+    return sorted(entries.items())
+
+
+def read_into(entries: dict[str, tuple[int, ...]], path: pathlib.Path) -> None:
     skipped_junk = skipped_phrase = skipped_unstressed = skipped_double = 0
+    added = 0
 
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
@@ -119,14 +136,14 @@ def read_source(path: pathlib.Path) -> list[tuple[str, tuple[int, ...]]]:
         if not one_stress_per_word(form, positions):
             skipped_double += 1
             continue
+        added += 1
         entries.setdefault(form, positions)
 
     print(
-        f"  прочитано {len(entries)} форм; "
+        f"  {path.name}: прочитано {added} форм; "
         f"відкинуто: словосполук {skipped_phrase}, без наголосу {skipped_unstressed}, "
         f"сміття {skipped_junk}, з двома наголосами в одному слові {skipped_double}"
     )
-    return sorted(entries.items())
 
 
 def pack(entries: list[tuple[str, tuple[int, ...]]]) -> bytes:
@@ -211,15 +228,27 @@ def main() -> None:
         default=pathlib.Path.home() / "proj/myVoiceGenerator/data/uk_stress_dict.txt",
     )
     parser.add_argument(
+        "--extra",
+        type=pathlib.Path,
+        nargs="*",
+        default=[root / "Scripts/uk-stress-corpus.txt"],
+        help="додаткові джерела, читаються після основного",
+    )
+    parser.add_argument(
         "--out", type=pathlib.Path, default=root / "Sources/Resources/uk-stress.bin.xz"
     )
     args = parser.parse_args()
 
-    if not args.source.exists():
-        sys.exit(f"Немає джерела: {args.source}")
+    sources = [args.source, *args.extra]
+    for path in sources:
+        if not path.exists():
+            sys.exit(f"Немає джерела: {path}")
 
-    print(f"Джерело: {args.source}")
-    entries = read_source(args.source)
+    print("Джерела:")
+    for path in sources:
+        print(f"  {path}")
+    entries = read_sources(sources)
+    print(f"  разом {len(entries)} форм")
     blob = pack(entries)
     squeezed = lzma.compress(blob, preset=9 | lzma.PRESET_EXTREME)
 

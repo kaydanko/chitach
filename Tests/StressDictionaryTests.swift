@@ -28,6 +28,19 @@ struct StressDictionaryTests {
         #expect(stress.stresses(for: "ЄАР") == [2])
     }
 
+    @Test("Форми з корпусу Open TTS дійшли до застосунку")
+    func corpusForms() throws {
+        let stress = try dictionary()
+        // `Scripts/uk-stress-corpus.txt` — друге джерело словника, і без нього
+        // ці найчастотніші слова голос читав без наголосу зовсім. Якщо
+        // експортер колись перестане брати друге джерело, тест це спіймає
+        // раніше, ніж вухо.
+        #expect(stress.stresses(for: "вона") == [4])
+        #expect(stress.stresses(for: "вони") == [4])
+        #expect(stress.stresses(for: "коли") == [4])
+        #expect(stress.stresses(for: "ноги") == [2])
+    }
+
     @Test("Дефісна сполука — це кілька слів, по наголосу на кожне")
     func compounds() throws {
         let stress = try dictionary()
