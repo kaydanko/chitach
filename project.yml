@@ -43,6 +43,10 @@ targets:
       # Зразок книги для Фази 0. Прибрати, коли з'явиться імпорт (Фаза 2).
       - path: Sources/Resources
         buildPhase: resources
+        excludes:
+          # У застосунок іде розпакований словник наголосів; стиснутий лежить
+          # у git лише щоб не додавати 14 МБ в історію на кожне оновлення.
+          - "uk-stress.bin.xz"
     dependencies:
       - package: Readium
         product: ReadiumShared

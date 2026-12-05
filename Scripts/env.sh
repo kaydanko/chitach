@@ -64,3 +64,11 @@ for runtime in sorted(devices, reverse=True):
 
   export DESTINATION="platform=iOS Simulator,id=$SIMULATOR_ID"
 fi
+
+# Словник наголосів для читання вголос: у git він лежить стиснутим, а в
+# застосунок має потрапити розпакованим.
+#
+# Тут, а не в кожному скрипті збірки: цей файл читають усі чотири, і забути
+# його в одному з них неможливо. Коли розпакований файл свіжий, нічого не
+# відбувається.
+/usr/bin/python3 -I "$ROOT/Scripts/unpack-stress-dictionary.py"

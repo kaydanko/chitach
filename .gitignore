@@ -74,3 +74,6 @@ Windows/src-tauri/gen/
 # Збірки для поширення: у репозиторії їм не місце, вони в релізах.
 Android/dist/
 Windows/dist/
+
+# Розпаковує Scripts/unpack-stress-dictionary.py із .xz поряд.
+Sources/Resources/uk-stress.bin

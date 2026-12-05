@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""Словник наголосів із myVoiceGenerator → ресурс застосунку.
+
+Запускається вручну, коли словник оновили: він оновлюється разом із версією
+застосунку (див. PLAN-TTS.md), а не сам собою. Застосунок нічого не тягне з
+мережі — на екрані підтримки написано «без збору даних».
+
+    Scripts/export-stress-dictionary.py [--source ШЛЯХ] [--out ШЛЯХ]
+
+Вихід — `Sources/Resources/uk-stress.bin.xz`, його й комітимо. Розпаковує
+його `Scripts/unpack-stress-dictionary.py` під час збірки: у git лежить 1,7 МБ,
+у застосунку 14 МБ, і шукати в ньому можна прямо на диску, без читання в
+пам'ять.
+
+Формат придумано тут, бо готового не підходить. `marisa_trie`, яким
+користується myVoiceGenerator, тягнув би C++-залежність у застосунок, а
+звичайний JSON чи plist означав би 2,8 млн рядків у пам'яті на кожну книгу.
+
+Будова: форми відсортовано й поділено на блоки по 64. У блоці перший ключ
+лежить повністю, кожен наступний — як «скільки літер спільних із попереднім»
+плюс хвіст. Українські словоформи сусідять довгими спільними початками
+(абияка, абияке, абиякий), тож хвости короткі. Окремо лежить перший ключ
+кожного блоку: по них іде двійковий пошук, далі розкодовується один блок.
+
+Літери кладемо по байту, а не в UTF-8: у словнику 73 різні символи, а кирилиця
+в UTF-8 займає два байти на літеру. Це рівно половина розміру.
+
+Наголос зберігаємо так само, як ULIF і myVoiceGenerator: номер символу **після**
+наголошеної голосної (`р+уки` → 2). Не номер складу: переведення між двома
+конвенціями — найкоротший шлях посадити помилку в кожне слово (PLAN-TTS.md
+про це попереджає).
+
+В українському слові наголос один. Кілька позицій буває лише в дефісних
+сполуках, бо це кілька слів: «аби-аби» → (3, 7), «абразивно-кавітаційна» →
+(6, 18). Слів без дефіса з двома позиціями в джерелі немає жодного — перевірено.
+"""
+import argparse
+import lzma
+import pathlib
+import struct
+import sys
+
+MAGIC = b"CHSTRS01"
+BLOCK = 64
+VOWELS = "аеиіоуяюєї"
+
+# Усе, що не тут, — сміття в джерелі: `Ахташnew`, `цукрозамі#нник`,
+# `П6тік-на-Дубецькому`, латинська `c` в `банcурі`. Таких форм ~170 на 2,8 млн,
+# і кожна дала б неправильне читання.
+ALLOWED = set(
+    "абвгдежзийклмнопрстуфхцчшщьюяєіїґ"
+    "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЬЮЯЄІЇҐ"
+    "'-"
+)
+
+
+def positions_of(reading: str) -> tuple[int, ...]:
+    """`р+уки` → (2,): номер символу одразу після наголошеної голосної.
+
+    Дзеркало `positions_of` із myVoiceGenerator/uk_homographs.py.
+    """
+    out, n, pending = [], 0, False
+    for ch in reading:
+        if ch == "+":
+            pending = True
+            continue
+        n += 1
+        if pending and ch.lower() in VOWELS:
+            out.append(n)
+        pending = False
+    return tuple(out)
+
+
+def one_stress_per_word(form: str, positions: tuple[int, ...]) -> bool:
+    """Чи не припало двох наголосів на одне слово.
+
+    В українському слові наголос один, тож кілька позицій виправдані лише в
+    дефісній сполуці — по одній на частину. У джерелі (ULIF через
+    `ukrainian-word-stress`) таких рядків 345: `в+ид+имо-нев+ид+имо`,
+    `в+одно-пов+ітр+яна`, `Ба+ян-Х+онг+ор`. Яка з двох позицій правильна,
+    звідти не видно, а вгадати означало б вимовити слово неправильно з повною
+    упевненістю. Тому такі форми не беремо зовсім: голос вгадає сам, як
+    вгадував досі.
+    """
+    boundaries = [index for index, ch in enumerate(form, start=1) if ch == "-"]
+    counts: dict[int, int] = {}
+    for position in positions:
+        part = sum(1 for boundary in boundaries if boundary < position)
+        counts[part] = counts.get(part, 0) + 1
+    return all(count == 1 for count in counts.values())
+
+
+def read_source(path: pathlib.Path) -> list[tuple[str, tuple[int, ...]]]:
+    entries: dict[str, tuple[int, ...]] = {}
+    skipped_junk = skipped_phrase = skipped_unstressed = skipped_double = 0
+
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        form = line.replace("+", "")
+        # Багатослівні записи («а кап+ела») читалці ні до чого: вона дивиться
+        # слово за словом, а шукати словосполуки означало б інший алгоритм.
+        if " " in form:
+            skipped_phrase += 1
+            continue
+        if not set(form) <= ALLOWED:
+            skipped_junk += 1
+            continue
+        positions = positions_of(line)
+        if not positions:
+            # Таких 6 533. У myVoiceGenerator вони теж вважаються промахом.
+            skipped_unstressed += 1
+            continue
+        if max(positions) > 127 or len(form) > 255:
+            skipped_junk += 1
+            continue
+        if not one_stress_per_word(form, positions):
+            skipped_double += 1
+            continue
+        entries.setdefault(form, positions)
+
+    print(
+        f"  прочитано {len(entries)} форм; "
+        f"відкинуто: словосполук {skipped_phrase}, без наголосу {skipped_unstressed}, "
+        f"сміття {skipped_junk}, з двома наголосами в одному слові {skipped_double}"
+    )
+    return sorted(entries.items())
+
+
+def pack(entries: list[tuple[str, tuple[int, ...]]]) -> bytes:
+    alphabet = sorted({ch for form, _ in entries for ch in form})
+    if len(alphabet) > 255:
+        sys.exit("Більше 255 різних літер — байта на літеру вже не досить.")
+    code = {ch: i + 1 for i, ch in enumerate(alphabet)}
+
+    body = bytearray()
+    body_index = [0]
+    first_keys = bytearray()
+    keys_index = [0]
+
+    for start in range(0, len(entries), BLOCK):
+        block = entries[start : start + BLOCK]
+        first_keys += bytes(code[ch] for ch in block[0][0])
+        keys_index.append(len(first_keys))
+
+        previous = ""
+        for form, positions in block:
+            shared = 0
+            if previous:
+                limit = min(len(previous), len(form), 255)
+                while shared < limit and previous[shared] == form[shared]:
+                    shared += 1
+            tail = bytes(code[ch] for ch in form[shared:])
+            body.append(shared)
+            # Наголоси: старший біт означає «є наступний».
+            for k, position in enumerate(positions):
+                last = k == len(positions) - 1
+                body.append(position if last else position | 0x80)
+            body.append(len(tail))
+            body += tail
+            previous = form
+        body_index.append(len(body))
+
+    blocks = len(body_index) - 1
+    header = struct.pack(
+        "<8sIIHH",
+        MAGIC,
+        len(entries),
+        blocks,
+        BLOCK,
+        len(alphabet),
+    )
+    alphabet_bytes = "".join(alphabet).encode()
+
+    # Спершу складаємо все, потім ставимо зсуви: інакше зсуви залежали б від
+    # власної довжини.
+    offsets_size = 5 * 4
+    cursor = len(header) + offsets_size + 2 + len(alphabet_bytes)
+    keys_offset = cursor
+    cursor += len(first_keys)
+    keys_index_offset = cursor
+    cursor += 4 * len(keys_index)
+    body_offset = cursor
+    cursor += len(body)
+    body_index_offset = cursor
+    cursor += 4 * len(body_index)
+
+    out = bytearray()
+    out += header
+    out += struct.pack(
+        "<IIIII", keys_offset, keys_index_offset, body_offset, body_index_offset, cursor
+    )
+    out += struct.pack("<H", len(alphabet_bytes))
+    out += alphabet_bytes
+    out += first_keys
+    out += struct.pack(f"<{len(keys_index)}I", *keys_index)
+    out += body
+    out += struct.pack(f"<{len(body_index)}I", *body_index)
+    assert len(out) == cursor, (len(out), cursor)
+    return bytes(out)
+
+
+def main() -> None:
+    root = pathlib.Path(__file__).resolve().parent.parent
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--source",
+        type=pathlib.Path,
+        default=pathlib.Path.home() / "proj/myVoiceGenerator/data/uk_stress_dict.txt",
+    )
+    parser.add_argument(
+        "--out", type=pathlib.Path, default=root / "Sources/Resources/uk-stress.bin.xz"
+    )
+    args = parser.parse_args()
+
+    if not args.source.exists():
+        sys.exit(f"Немає джерела: {args.source}")
+
+    print(f"Джерело: {args.source}")
+    entries = read_source(args.source)
+    blob = pack(entries)
+    squeezed = lzma.compress(blob, preset=9 | lzma.PRESET_EXTREME)
+
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_bytes(squeezed)
+    print(f"  розпакований {len(blob)/1e6:.1f} МБ, у git {len(squeezed)/1e6:.2f} МБ")
+    print(f"Записано: {args.out}")
+
+
+if __name__ == "__main__":
+    main()
