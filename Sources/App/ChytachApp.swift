@@ -5,10 +5,16 @@ struct ChytachApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var store = ReaderStore()
 
+    /// Налаштування читання вголос. Поза `ReaderStore` навмисно: там стан
+    /// книги й оформлення, і кожна зміна швидкості смикала б ревізію
+    /// вигляду, перемальовуючи сторінку.
+    @State private var speechSettings = SpeechSettings()
+
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environment(store)
+                .environment(speechSettings)
                 // Відкриття через Finder → «Відкрити за допомогою».
                 .onOpenURL { store.open(fileURL: $0) }
                 // Темна тема примусово: зі світлою SwiftUI бере системні

@@ -53,7 +53,14 @@ final class ReaderHostViewController: UIViewController {
     /// треба. Тримаємо сильне посилання: адаптер володіє токенами підписки на
     /// події навігатора і при звільненні їх знімає.
     /// `animatedTransition: true` вмикає анімацію перегортання.
-    private let directionalNavigation = DirectionalNavigationAdapter(animatedTransition: true)
+    ///
+    /// Пробіл у Readium гортає сторінку вперед — ми це знімаємо. Пробіл
+    /// робить одне: пускає й спиняє читання вголос. Сторінки гортають
+    /// стрілки.
+    private let directionalNavigation = DirectionalNavigationAdapter(
+        keyboardPolicy: .init(handleArrowKeys: true, handleSpaceKey: false),
+        animatedTransition: true
+    )
 
     /// Поточний режим розвороту. Міняється зі зміною ширини вікна.
     private var isTwoColumns: Bool
@@ -80,9 +87,35 @@ final class ReaderHostViewController: UIViewController {
     /// ключем.
     private let bookURL: URL
 
-    init(navigator: EPUBNavigatorViewController, bookURL: URL, startsTwoColumns: Bool) {
+    /// Налаштування читання вголос. Живуть поза книгою: голос і швидкість
+    /// обирають раз, а не для кожного файлу.
+    private let speechSettings: SpeechSettings
+
+    /// Читання вголос.
+    ///
+    /// `lazy`, бо замикання переходу має бачити `self`, а в `init` його ще
+    /// немає. Перше звертання приходить із SwiftUI, коли малюється смужка
+    /// плеєра, — тобто одразу й завжди в головному потоці.
+    private(set) lazy var speech = SpeechController(
+        publication: navigator.publication,
+        navigator: navigator,
+        settings: speechSettings,
+        directionalNavigation: directionalNavigation,
+        goToLocator: { [weak self] locator in await self?.followSpeech(to: locator) }
+    )
+
+    /// Підписки на пробіл і alt+клік. Тримаємо, щоб зняти при звільненні.
+    private var speechInputTokens: [InputObservableToken] = []
+
+    init(
+        navigator: EPUBNavigatorViewController,
+        bookURL: URL,
+        startsTwoColumns: Bool,
+        speechSettings: SpeechSettings
+    ) {
         self.navigator = navigator
         self.bookURL = bookURL
+        self.speechSettings = speechSettings
         isTwoColumns = startsTwoColumns
         super.init(nibName: nil, bundle: nil)
 
@@ -129,6 +162,7 @@ final class ReaderHostViewController: UIViewController {
 
         clearNavigatorBackground()
         directionalNavigation.bind(to: navigator)
+        installSpeechInput()
         installScrollWheelZoom()
 
         // Найяскравіший спалах — не при гортанні, а при відкритті книги:
@@ -141,6 +175,123 @@ final class ReaderHostViewController: UIViewController {
         Task { [weak self] in
             guard let self else { return }
             totalPositions = (try? await navigator.publication.positions().get().count) ?? 0
+        }
+    }
+
+    // MARK: - Читання вголос
+
+    /// Пункт меню виділення. Селектор потрібен і тут, і там, де збирається
+    /// конфігурація навігатора, тому лежить поряд із самим методом.
+    static let readAloudFromSelectionAction = #selector(readAloudFromSelection(_:))
+
+    /// Пробіл і alt+клік.
+    ///
+    /// Своїми підписками, а не через `DirectionalNavigationAdapter`: його ми
+    /// на час читання знімаємо, а пауза мусить працювати саме тоді. Пробіл
+    /// Readium сам не гортає — `handleSpaceKey: false` вище, — тож нічого не
+    /// перебиваємо.
+    ///
+    /// Alt+клік штатний адаптер і так пропускає: `ActivatePointerObserver`
+    /// порівнює модифікатори на рівність, і клік з альтом його спостерігачу з
+    /// порожнім набором не дістається. Тому порядок підписок тут не важить.
+    private func installSpeechInput() {
+        speechInputTokens = [
+            navigator.addObserver(.key { [weak self] event in
+                guard let self, event.key == .space, event.modifiers.isEmpty else {
+                    return false
+                }
+                speech.pauseOrResume()
+                // Поглинаємо завжди, навіть коли читати нічим: домовлено, що
+                // пробіл не робить більше нічого.
+                return true
+            }),
+            navigator.addObserver(.click(modifiers: .option) { [weak self] event in
+                guard let self else { return false }
+                await startSpeech(atNavigatorPoint: event.location)
+                return true
+            }),
+        ]
+    }
+
+    /// Читати з місця, куди вказав курсор.
+    private func startSpeech(atNavigatorPoint point: CGPoint) async {
+        guard speech.canSpeak, speech.hasVoiceForBook else { return }
+
+        guard let webView = webView(containing: point) else {
+            // Вебвʼю не знайшлося — читаємо з початку видимої сторінки:
+            // це те саме, що робить кнопка «плей».
+            speech.start()
+            return
+        }
+
+        let locator = await SpeechStartPoint.locator(
+            at: .point(webView.convert(point, from: navigator.view)),
+            publication: navigator.publication,
+            evaluate: { await Self.evaluate($0, in: webView) }
+        )
+        speech.start(from: locator)
+    }
+
+    /// «Читати звідси» в меню виділення.
+    @objc func readAloudFromSelection(_ sender: Any?) {
+        guard speech.canSpeak, speech.hasVoiceForBook else { return }
+
+        Task { [weak self] in
+            guard let self else { return }
+            let locator = await SpeechStartPoint.locator(
+                at: .selection,
+                publication: navigator.publication,
+                evaluate: { await navigator.evaluateJavaScript($0) }
+            )
+            // Виділення прибираємо: далі місце в тексті показує підсвічування
+            // голосу, і два виділення поруч читалися б як помилка.
+            navigator.clearSelection()
+            speech.start(from: locator)
+        }
+    }
+
+    /// Веде сторінку за голосом.
+    ///
+    /// Гортає лише тоді, коли речення вийшло за межі видимої сторінки:
+    /// перехід до локатора, який і так на екрані, зсунув би текст так, щоб
+    /// речення стало першим рядком, — і сторінка смикалася б щоразу.
+    private func followSpeech(to locator: Locator) async {
+        if let viewport = navigator.viewport, hasReached(locator, in: viewport) {
+            return
+        }
+        _ = await navigator.go(to: locator, options: NavigatorGoOptions(animated: false))
+    }
+
+    /// Вебвʼю, у межі якого влучила точка (у координатах виду навігатора).
+    ///
+    /// Розворотів у памʼяті кілька — сусідні Readium тримає напоготові за
+    /// межами видимої області, тож шукаємо той, що справді під курсором.
+    private func webView(containing point: CGPoint) -> WKWebView? {
+        var found: WKWebView?
+
+        func walk(_ candidate: UIView) {
+            if found == nil, let web = candidate as? WKWebView {
+                if web.convert(web.bounds, to: navigator.view).contains(point) {
+                    found = web
+                }
+            }
+            candidate.subviews.forEach(walk)
+        }
+        walk(navigator.view)
+
+        return found
+    }
+
+    /// Те саме, що `navigator.evaluateJavaScript`, але в указаному вебвʼю.
+    ///
+    /// Потрібне, бо навігатор виконує скрипт у поточному розвороті, а точку
+    /// клік дає в координатах виду: щоб перевести її в координати документа,
+    /// треба саме те вебвʼю, у яке влучили.
+    private static func evaluate(_ script: String, in webView: WKWebView) async -> Result<Any, Error> {
+        do {
+            return .success(try await webView.evaluateJavaScript(script) as Any)
+        } catch {
+            return .failure(error)
         }
     }
 

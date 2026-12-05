@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(ReaderStore.self) private var store
+    @Environment(SpeechSettings.self) private var speechSettings
 
     private enum LoadState: Equatable {
         case empty
@@ -183,7 +184,8 @@ struct ContentView: View {
             let host = ReaderHostViewController(
                 navigator: navigator,
                 bookURL: url,
-                startsTwoColumns: twoColumns
+                startsTwoColumns: twoColumns,
+                speechSettings: speechSettings
             )
             state = .ready(host)
 

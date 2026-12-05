@@ -20,6 +20,7 @@ struct ReaderView: View {
     let host: ReaderHostViewController
 
     @Environment(ReaderStore.self) private var store
+    @Environment(SpeechSettings.self) private var speechSettings
 
     @State private var locator: Locator?
     @State private var hoveredButton: PageDirection?
@@ -56,6 +57,7 @@ struct ReaderView: View {
     /// кнопка, що відкриває порожнечу, гірша за її відсутність.
     @State private var contents: [TableOfContentsEntry] = []
     @State private var isShowingContents = false
+    @State private var isShowingSpeechSettings = false
 
     private enum PageDirection { case backward, forward }
 
@@ -137,6 +139,9 @@ struct ReaderView: View {
             AppearanceSettingsView()
                 .environment(store)
         }
+        .sheet(isPresented: $isShowingSpeechSettings) {
+            SpeechSettingsView(speech: host.speech)
+        }
         .sheet(isPresented: $isShowingContents) {
             TableOfContentsView(
                 entries: contents,
@@ -177,6 +182,19 @@ struct ReaderView: View {
 
             Spacer(minLength: 12)
 
+            if host.speech.canSpeak {
+                toolbarButton(
+                    host.speech.playback == .playing ? "pause.fill" : "play.fill",
+                    label: host.speech.playback == .playing ? "Пауза" : "Читати вголос",
+                    isEnabled: host.speech.hasVoiceForBook
+                ) {
+                    host.speech.pauseOrResume()
+                }
+                toolbarButton("speaker.wave.2", label: "Голос і швидкість") {
+                    isShowingSpeechSettings = true
+                }
+            }
+
             toolbarButton("heart", label: "Підтримати проєкт") {
                 store.isShowingDonation = true
             }
@@ -193,6 +211,7 @@ struct ReaderView: View {
     private func toolbarButton(
         _ systemName: String,
         label: LocalizedStringKey,
+        isEnabled: Bool = true,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -202,7 +221,11 @@ struct ReaderView: View {
                 .background(Color(BookAppearance.toolbarControlColor), in: .rect(cornerRadius: 6))
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.white.opacity(0.8))
+        // Приглушена, а не прихована: кнопка, що зникає, коли голосу для
+        // мови немає, виглядала б як несправність. Приглушена каже, що
+        // читання вголос тут є, просто зараз ним нічого читати.
+        .foregroundStyle(Color.white.opacity(isEnabled ? 0.8 : 0.26))
+        .disabled(!isEnabled)
         .help(label)
         .accessibilityLabel(label)
     }
@@ -294,11 +317,28 @@ struct ReaderView: View {
                     await host.goToStart()
                 }
 
-                Text(locator?.title ?? "")
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                // Поки читає голос, на місці назви розділу стоїть плеєр.
+                // Окремим рядком його робити не можна: підвал став би вищим,
+                // область читання — нижчою, і сторінка перебилася б наново
+                // просто тому, що людина ввімкнула звук.
+                if host.speech.playback != .stopped {
+                    speechControls
+                } else {
+                    Text(locator?.title ?? "")
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
 
                 Spacer(minLength: 12)
+
+                if host.speech.playback != .stopped {
+                    if host.speech.isSleepTimerRunning {
+                        Image(systemName: "moon.zzz")
+                            .accessibilityLabel("Таймер сну ввімкнено")
+                    }
+                    Text(verbatim: "×" + speechSettings.speed.formatted(.number.precision(.fractionLength(1))))
+                        .monospacedDigit()
+                }
 
                 Text(pageLabel)
                     .monospacedDigit()
@@ -313,6 +353,49 @@ struct ReaderView: View {
             .padding(.vertical, 5)
         }
         .background(Color(BookAppearance.footerColor))
+    }
+
+    /// Керування плеєром: саме керування, без власного рядка.
+    ///
+    /// Разом із назвою речення, яке зараз звучить, — щоб було видно, де
+    /// голос, коли сторінка вже пішла далі за очима.
+    private var speechControls: some View {
+        HStack(spacing: 6) {
+            speechButton("backward.end.fill", label: "Попереднє речення") {
+                host.speech.previous()
+            }
+            speechButton(
+                host.speech.playback == .playing ? "pause.fill" : "play.fill",
+                label: host.speech.playback == .playing ? "Пауза" : "Читати далі"
+            ) {
+                host.speech.pauseOrResume()
+            }
+            speechButton("forward.end.fill", label: "Наступне речення") {
+                host.speech.next()
+            }
+            speechButton("xmark", label: "Спинити читання") {
+                host.speech.stop()
+            }
+
+            Text(host.speech.spokenText ?? "")
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+    }
+
+    private func speechButton(
+        _ systemName: String,
+        label: LocalizedStringKey,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 22, height: 18)
+        }
+        .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(label)
     }
 
     /// Смуга переходу на довільне місце книги.
