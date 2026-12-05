@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Chytach",
   "version": "0.3.0",
-  "identifier": "com.kabuki.chytach",
+  "identifier": "com.kabuki.chytach.windows",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5273",
