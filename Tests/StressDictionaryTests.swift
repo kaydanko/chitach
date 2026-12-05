@@ -24,21 +24,39 @@ struct StressDictionaryTests {
         // youtube-ukrainian-tts-fix.
         #expect(stress.stresses(for: "вода") == [4])
         #expect(stress.stresses(for: "столи") == [5])
-        #expect(stress.stresses(for: "ґітара") == [4])
+        #expect(stress.stresses(for: "ґанок") == [2])
         #expect(stress.stresses(for: "ЄАР") == [2])
     }
 
     @Test("Форми з корпусу Open TTS дійшли до застосунку")
     func corpusForms() throws {
         let stress = try dictionary()
-        // `Scripts/uk-stress-corpus.txt` — друге джерело словника, і без нього
-        // ці найчастотніші слова голос читав без наголосу зовсім. Якщо
-        // експортер колись перестане брати друге джерело, тест це спіймає
-        // раніше, ніж вухо.
-        #expect(stress.stresses(for: "вона") == [4])
-        #expect(stress.stresses(for: "вони") == [4])
-        #expect(stress.stresses(for: "коли") == [4])
-        #expect(stress.stresses(for: "ноги") == [2])
+        // `Scripts/uk-stress-corpus.txt` — друге джерело словника. Воно дає
+        // те, чого не знає ULIF: розмовні й застарілі форми, яких у художніх
+        // текстах повно. Якщо експортер колись перестане його брати, тест
+        // це спіймає раніше, ніж вухо.
+        #expect(stress.stresses(for: "очами") == [3])
+        #expect(stress.stresses(for: "мабудь") == [4])
+        #expect(stress.stresses(for: "війшов") == [5])
+        #expect(stress.stresses(for: "крока") == [3])
+    }
+
+    @Test("Де наголос вирішує контекст, словник мовчить")
+    func ambiguousFormsAreAbsent() throws {
+        let stress = try dictionary()
+        // `ноги` це або но́ги, або ноги́, і вибрати можна лише з речення.
+        // Такі форми перелічує `uk_homographs.txt` злитого проєкту — 63 478
+        // штук, — і вони не їдуть у словник із жодного джерела: словник, що
+        // вимовляє слово хибно з повною впевненістю, гірший за словник, який
+        // мовчить. Та сама причина, через яку відкидаємо форми з двома
+        // наголосами на одне слово.
+        //
+        // Ціна зміряна: на «Intermezzo» це 7 відсоткових пунктів покриття,
+        // бо серед омографів половина службових слів. Саме ці місця й
+        // виправляє словник користувача.
+        for word in ["ноги", "руки", "поля", "самі", "мого", "коли", "зараз"] {
+            #expect(stress.stresses(for: word) == nil, "«\(word)» має бути відсутнє")
+        }
     }
 
     @Test("Дефісна сполука — це кілька слів, по наголосу на кожне")
@@ -75,10 +93,10 @@ struct StressDictionaryTests {
     @Test("Апостроф у книзі буває не той, що в словнику")
     func apostrophes() throws {
         let stress = try dictionary()
-        let expected = stress.stresses(for: "аб'юдикація")
-        #expect(expected == [8])
-        #expect(stress.stresses(for: "аб’юдикація") == expected)
-        #expect(stress.stresses(for: "абʼюдикація") == expected)
+        let expected = stress.stresses(for: "здоров'я")
+        #expect(expected == [5])
+        #expect(stress.stresses(for: "здоров’я") == expected)
+        #expect(stress.stresses(for: "здоровʼя") == expected)
     }
 
     @Test("Невідоме слово лишаємо голосу")
@@ -100,7 +118,7 @@ struct StressDictionaryTests {
         // перевернута вона зсуває наголос на одну літеру в кожному слові й
         // нічого при цьому не ламає. Тому прибиваємо її тестом.
         let vowels = Set("аеєиіїоуюяАЕЄИІЇОУЮЯ")
-        for word in ["вода", "столи", "ґітара", "аби-аби", "абразивно-кавітаційна"] {
+        for word in ["вода", "столи", "ґанок", "аби-аби", "абразивно-кавітаційна"] {
             guard let positions = stress.stresses(for: word) else {
                 Issue.record("словник не знає «\(word)»")
                 continue

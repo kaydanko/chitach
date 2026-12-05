@@ -77,3 +77,4 @@ Windows/dist/
 
 # Розпаковує Scripts/unpack-stress-dictionary.py із .xz поряд.
 Sources/Resources/uk-stress.bin
+__pycache__/

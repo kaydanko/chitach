@@ -1,18 +1,30 @@
 #!/usr/bin/env python3
 """Словник наголосів → ресурс застосунку.
 
-Джерел два, і читаються вони по порядку. Перше — `uk_stress_dict.txt` із
-myVoiceGenerator (ULIF через `ukrainian-word-stress` плюс Вікісловник).
-Друге — `Scripts/uk-stress-corpus.txt`, видобуте з корпусу Open TTS
-Ukrainian під Apache 2.0; там лише форми, яких у першому немає. Порядок
-важить: де джерела розходяться, виграє перше, бо в нього зміряні 99,61%
-точності проти одного розмітчика на архаїчних текстах.
+Джерел два, і читаються вони по порядку. Перше —
+`build/uk-stress-permissive.txt`, тобто словник myVoiceGenerator, з якого
+`Scripts/permissive-stress-dict.py` уже відсіяв усе, що привів Вікісловник
+(CC BY-SA 4.0 з 6 грудня 2026 не їде). Друге — `Scripts/uk-stress-corpus.txt`,
+видобуте з корпусу Open TTS Ukrainian під Apache 2.0; там лише форми, яких у
+першому немає. Порядок важить: де джерела розходяться, виграє перше.
+
+Відсів зроблено окремим кроком, бо він потребує самої трії ULIF і
+інтерпретатора myVoiceGenerator, а не лише текстових файлів. Деталі правила
+й ціну див. у шапці `permissive-stress-dict.py`.
+
+Омографів не беремо з жодного джерела: `uk_homographs.txt` злитого проєкту
+перелічує форми, наголос яких вирішує речення. «Ноги» бувають но́ги й ноги́,
+і вибрати можна лише з речення, а речення ми не розбираємо. Саме тут у
+застосунку вступає словник користувача: що голос прочитав не так, те читач
+виправляє сам.
 
 Запускається вручну, коли словник оновили: він оновлюється разом із версією
 застосунку (див. PLAN-TTS.md), а не сам собою. Застосунок нічого не тягне з
 мережі — на екрані підтримки написано «без збору даних».
 
-    Scripts/export-stress-dictionary.py [--source ШЛЯХ] [--extra ШЛЯХ ...] [--out ШЛЯХ]
+    ~/proj/myVoiceGenerator/.venv/bin/python Scripts/permissive-stress-dict.py
+    Scripts/export-stress-dictionary.py [--source ШЛЯХ] [--extra ШЛЯХ ...]
+                                        [--ambiguous ШЛЯХ] [--out ШЛЯХ]
 
 Вихід — `Sources/Resources/uk-stress.bin.xz`, його й комітимо. Розпаковує
 його `Scripts/unpack-stress-dictionary.py` під час збірки: у git лежить 1,7 МБ,
@@ -98,25 +110,50 @@ def one_stress_per_word(form: str, positions: tuple[int, ...]) -> bool:
     return all(count == 1 for count in counts.values())
 
 
-def read_sources(paths: list[pathlib.Path]) -> list[tuple[str, tuple[int, ...]]]:
-    """Читає джерела по порядку. Де вони розходяться, виграє раніше прочитане."""
+def read_sources(
+    primary: pathlib.Path,
+    extras: list[pathlib.Path],
+    ambiguous: frozenset[str] = frozenset(),
+) -> list[tuple[str, tuple[int, ...]]]:
+    """Основне джерело, тоді дозвільні — ті дають лише форми, яких бракує.
+
+    Порядок важить: якби дозвільні джерела читалися перед основним, вони
+    перебивали б його там, де він має рацію, а зміряна точність 99,61% саме
+    в нього.
+    """
     entries: dict[str, tuple[int, ...]] = {}
-    for path in paths:
+    read_into(entries, primary, ambiguous)
+    for path in extras:
         before = len(entries)
-        read_into(entries, path)
+        read_into(entries, path, ambiguous)
         print(f"    з них нових: {len(entries) - before}")
     return sorted(entries.items())
 
 
-def read_into(entries: dict[str, tuple[int, ...]], path: pathlib.Path) -> None:
+def read_into(
+    entries: dict[str, tuple[int, ...]],
+    path: pathlib.Path,
+    ambiguous: frozenset[str] = frozenset(),
+) -> None:
     skipped_junk = skipped_phrase = skipped_unstressed = skipped_double = 0
+    skipped_ambiguous = 0
     added = 0
 
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
+        # `uk_stress_repo.txt` лежить таблицею: форма, читання, джерело, частина
+        # мови, «омограф». Решта джерел — по читанню на рядок. П'яту колонку
+        # тут не читаємо: вона позначає збіг форм між лемами, а не розбіжність
+        # наголосу, і хто справді двозначний, вирішує
+        # `Scripts/mine-stress-corpus.py` за доказом із корпусу.
+        if "\t" in line:
+            line = line.split("\t")[1].strip()
         form = line.replace("+", "")
+        if form.lower() in ambiguous:
+            skipped_ambiguous += 1
+            continue
         # Багатослівні записи («а кап+ела») читалці ні до чого: вона дивиться
         # слово за словом, а шукати словосполуки означало б інший алгоритм.
         if " " in form:
@@ -142,7 +179,8 @@ def read_into(entries: dict[str, tuple[int, ...]], path: pathlib.Path) -> None:
     print(
         f"  {path.name}: прочитано {added} форм; "
         f"відкинуто: словосполук {skipped_phrase}, без наголосу {skipped_unstressed}, "
-        f"сміття {skipped_junk}, з двома наголосами в одному слові {skipped_double}"
+        f"сміття {skipped_junk}, з двома наголосами в одному слові {skipped_double}, "
+        f"двозначних {skipped_ambiguous}"
     )
 
 
@@ -225,29 +263,50 @@ def main() -> None:
     parser.add_argument(
         "--source",
         type=pathlib.Path,
-        default=pathlib.Path.home() / "proj/myVoiceGenerator/data/uk_stress_dict.txt",
+        default=root / "build/uk-stress-permissive.txt",
+        help="словник myVoiceGenerator після permissive-stress-dict.py",
     )
     parser.add_argument(
         "--extra",
         type=pathlib.Path,
         nargs="*",
         default=[root / "Scripts/uk-stress-corpus.txt"],
-        help="додаткові джерела, читаються після основного",
+        help="дозвільні джерела, дають лише форми, яких немає в основному",
+    )
+    parser.add_argument(
+        "--ambiguous",
+        type=pathlib.Path,
+        default=pathlib.Path.home() / "proj/myVoiceGenerator/data/uk_homographs.txt",
+        help="форми, де наголос вирішує речення; не беремо з жодного джерела",
     )
     parser.add_argument(
         "--out", type=pathlib.Path, default=root / "Sources/Resources/uk-stress.bin.xz"
     )
     args = parser.parse_args()
 
-    sources = [args.source, *args.extra]
-    for path in sources:
+    if not args.source.exists():
+        sys.exit(
+            f"Немає джерела: {args.source}\n"
+            "Спершу відсійте Вікісловник:\n"
+            "  ~/proj/myVoiceGenerator/.venv/bin/python "
+            "Scripts/permissive-stress-dict.py"
+        )
+    for path in args.extra:
         if not path.exists():
             sys.exit(f"Немає джерела: {path}")
 
-    print("Джерела:")
-    for path in sources:
+    print(f"Основне джерело: {args.source}")
+    print("Дозвільні джерела:")
+    for path in args.extra:
         print(f"  {path}")
-    entries = read_sources(sources)
+    ambiguous = frozenset(
+        line.partition(" = ")[0].strip().lower()
+        for line in args.ambiguous.read_text(encoding="utf-8").splitlines()
+        if " = " in line and not line.startswith("#")
+    )
+    print(f"Омографів (не везем): {len(ambiguous)} з {args.ambiguous.name}")
+
+    entries = read_sources(args.source, args.extra, ambiguous)
     print(f"  разом {len(entries)} форм")
     blob = pack(entries)
     squeezed = lzma.compress(blob, preset=9 | lzma.PRESET_EXTREME)
