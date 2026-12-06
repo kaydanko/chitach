@@ -17,7 +17,14 @@
 розбираємо. Саме тут у застосунку вступає словник користувача: що голос
 прочитав не так, те читач виправляє сам.
 
-Виняток — `Scripts/uk-stress-homographs.txt`: 50 форм із того списку, де
+Винятків два, і обидва читаються останніми, без фільтра двозначності.
+
+`Scripts/uk-stress-variants.txt`: 16 267 форм, які сам список омографів не
+вважає двозначними — теги прочитань у них однакові, тобто це одна форма з
+двома дозволеними наголосами, а не два різні слова. Правило й ціну див. у
+шапці `settle-stress-variants.py`.
+
+`Scripts/uk-stress-homographs.txt`: 50 форм із того списку, де
 наголос насправді не вагається (`коли` стоїть там через іменник «коли», якого
 в прозі не буває). Воно читається останнім і фільтр двозначності на нього не
 діє — ці форми омографи за визначенням. Правило відбору див. у шапці
@@ -120,7 +127,7 @@ def read_sources(
     primary: pathlib.Path,
     extras: list[pathlib.Path],
     ambiguous: frozenset[str] = frozenset(),
-    settled: pathlib.Path | None = None,
+    settled: tuple[pathlib.Path, ...] = (),
 ) -> list[tuple[str, tuple[int, ...]]]:
     """Основне джерело, тоді дозвільні, тоді вернені омографи.
 
@@ -135,9 +142,9 @@ def read_sources(
         before = len(entries)
         read_into(entries, path, ambiguous)
         print(f"    з них нових: {len(entries) - before}")
-    if settled:
+    for path in settled:
         before = len(entries)
-        read_into(entries, settled)
+        read_into(entries, path)
         print(f"    з них нових: {len(entries) - before}")
     return sorted(entries.items())
 
@@ -294,7 +301,11 @@ def main() -> None:
     parser.add_argument(
         "--settled",
         type=pathlib.Path,
-        default=root / "Scripts/uk-stress-homographs.txt",
+        nargs="*",
+        default=[
+            root / "Scripts/uk-stress-homographs.txt",
+            root / "Scripts/uk-stress-variants.txt",
+        ],
         help="омографи, де наголос не вагається; читаються без фільтра",
     )
     parser.add_argument(
@@ -324,7 +335,9 @@ def main() -> None:
     )
     print(f"Омографів (не везем): {len(ambiguous)} з {args.ambiguous.name}")
 
-    print(f"Вернені омографи: {args.settled}")
+    print("Вернені омографи:")
+    for path in args.settled:
+        print(f"  {path}")
     entries = read_sources(args.source, args.extra, ambiguous, args.settled)
     print(f"  разом {len(entries)} форм")
     blob = pack(entries)

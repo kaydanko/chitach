@@ -116,9 +116,15 @@ struct StressDictionaryTests {
     func unknown() throws {
         let stress = try dictionary()
         #expect(stress.stresses(for: "абракадабрський") == nil)
-        // Омографи навмисно не в цьому словнику: «поми́лка» чи «по́милка»
-        // вирішує речення, а не слово.
-        #expect(stress.stresses(for: "помилка") == nil)
+        // Омографи навмисно не в цьому словнику: за́мок чи замо́к вирішує
+        // речення, а не слово.
+        #expect(stress.stresses(for: "замок") == nil)
+        #expect(stress.stresses(for: "ноги") == nil)
+        // А от «поми́лка» тут є, і з 6 грудня 2026 навмисно: у списку
+        // омографів вона стояла з однаковими тегами з обох боків, тобто як
+        // дві норми тієї самої форми, а не два різні слова. Такі вернено,
+        // див. Scripts/settle-stress-variants.py.
+        #expect(stress.stresses(for: "помилка") == [4])
         // Чужа графіка не може бути ні в якій формі словника.
         #expect(stress.stresses(for: "hello") == nil)
         #expect(stress.stresses(for: "") == nil)
