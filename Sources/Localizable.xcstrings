@@ -31,6 +31,36 @@
         }
       }
     },
+    "%@, без наголосу": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, no stress"
+          }
+        }
+      }
+    },
+    "%@, ваш наголос": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, your stress"
+          }
+        }
+      }
+    },
+    "%@, наголос зі словника": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, stress from the dictionary"
+          }
+        }
+      }
+    },
     "%lld ₴": {
       "shouldTranslate": false
     },
@@ -46,6 +76,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chytach is made by one person in their spare time. No ads, no subscriptions, no data collection. If the app has been useful to you, you can buy the developer a coffee. Donations go toward time for new features."
+          }
+        }
+      }
+    },
+    "«%@» не голосна. Наголос стоїть на голосній.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» is not a vowel. Stress goes on a vowel."
+          }
+        }
+      }
+    },
+    "«%@» у слові бути не може.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» cannot appear in a word."
           }
         }
       }
@@ -180,6 +230,26 @@
         }
       }
     },
+    "В українському слові наголос один.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Ukrainian word has exactly one stress."
+          }
+        }
+      }
+    },
+    "Ваші наголоси": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your stresses"
+          }
+        }
+      }
+    },
     "Вилучити": {
       "localizations": {
         "en": {
@@ -216,6 +286,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "When off, reading pauses as soon as the window is minimised or the screen locks."
+          }
+        }
+      }
+    },
+    "Виправити наголос…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix a stress…"
           }
         }
       }
@@ -340,6 +420,16 @@
         }
       }
     },
+    "Голос читає наголоси зі словника на 2,8 млн форм, але омографи («но́ги» чи «ноги́») він навмисно не озвучує: їх вирішує речення. Тут ви кажете, як читати саме ваші слова.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The voice takes stress from a dictionary of 2.8 million word forms, but it deliberately leaves homographs alone («но́ги» or «ноги́»): only the sentence decides those. Here you say how your own words should be read."
+          }
+        }
+      }
+    },
     "Голос і швидкість": {
       "localizations": {
         "en": {
@@ -446,6 +536,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Close Book"
+          }
+        }
+      }
+    },
+    "Зберегти": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
           }
         }
       }
@@ -586,6 +686,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Go to Beginning"
+          }
+        }
+      }
+    },
+    "Наберіть слово.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type a word."
+          }
+        }
+      }
+    },
+    "Наголос на %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stress on %@"
+          }
+        }
+      }
+    },
+    "Наголос не той": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wrong stress"
+          }
+        }
+      }
+    },
+    "Наголоси": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stress"
           }
         }
       }
@@ -871,12 +1011,32 @@
         }
       }
     },
+    "Поставте велику літеру на голосній, яка під наголосом: фІксити.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put a capital letter on the stressed vowel: фІксити. The word itself must be Ukrainian."
+          }
+        }
+      }
+    },
     "Праве поле": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Right margin"
+          }
+        }
+      }
+    },
+    "Правка діє на цю форму слова: виправлений «ноги» не змінить «ногами».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A fix applies to this word form only: fixing «ноги» will not change «ногами»."
           }
         }
       }
@@ -1001,6 +1161,16 @@
         }
       }
     },
+    "Системний голос наголосів не чує зовсім. Щоб ваші правки звучали, виберіть нейронний голос у налаштуваннях читання.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The system voice cannot hear stress at all. To make your fixes audible, pick a neural voice in the read-aloud settings."
+          }
+        }
+      }
+    },
     "Скасувати": {
       "localizations": {
         "en": {
@@ -1047,6 +1217,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copy: %@"
+          }
+        }
+      }
+    },
+    "Слово": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Word"
           }
         }
       }
@@ -1131,6 +1311,16 @@
         }
       }
     },
+    "Тицьніть слово, яке звучить не так.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the word that sounds wrong."
+          }
+        }
+      }
+    },
     "Тло сторінки": {
       "localizations": {
         "en": {
@@ -1157,6 +1347,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Go to End"
+          }
+        }
+      }
+    },
+    "У складеному слові наголос має кожна частина: абИ-абИ.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In a compound word every part takes a stress: абИ-абИ."
           }
         }
       }
@@ -1281,6 +1481,16 @@
         }
       }
     },
+    "Читатиметься": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Will be read as"
+          }
+        }
+      }
+    },
     "Читаємо": {
       "localizations": {
         "en": {
@@ -1347,6 +1557,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wider gap"
+          }
+        }
+      }
+    },
+    "Що читають зараз": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Being read now"
           }
         }
       }
@@ -1418,6 +1638,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "here"
+          }
+        }
+      }
+    },
+    "фІксити": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "фІксити"
           }
         }
       }

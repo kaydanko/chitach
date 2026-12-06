@@ -38,6 +38,21 @@ final class SpeechController {
     /// Текст речення, яке звучить. Для доступності й для відлагодження.
     private(set) var spokenText: String?
 
+    /// Наголоси: спершу правки читача, тоді вбудований словник.
+    ///
+    /// Живе тут, а не в `SpeechSettings`, бо потрібне рушієві озвучення, а не
+    /// налаштуванням. Системний голос наголосів не чує зовсім — зміряно, див.
+    /// `StressDictionary`, — тож поки що цим користується лише вікно правок.
+    /// Piper (0.4.0) питатиме `stress.marked(_:)` на кожне слово.
+    let stress = StressLookup.standard()
+
+    /// Місце речення, яке звучить.
+    ///
+    /// Окремо від `lastFollowedLocator`: той запам'ятовує, куди ми вже
+    /// проводили сторінку, і навмисно не оновлюється щоразу. А це —
+    /// поточне речення, щоб його можна було перечитати після правки наголосу.
+    private(set) var spokenLocator: Locator?
+
     /// Чи можна взагалі читати цю книгу вголос.
     ///
     /// `PublicationSpeechSynthesizer` повертає `nil` з конструктора, коли з
@@ -230,6 +245,20 @@ final class SpeechController {
     func next() { synthesizer?.next() }
     func previous() { synthesizer?.previous() }
 
+    /// Перечитати речення, яке звучить, з його початку.
+    ///
+    /// Викликають після правки наголосу: читач щойно виправив саме те слово,
+    /// яке почув, і має почути його знову, а не через хвилину. Доказувати
+    /// речення по-старому означало б змусити його перевіряти на наступному
+    /// абзаці, чи взагалі щось сталося.
+    ///
+    /// Навмисно не через `start(from:)`: той наново ставить таймер сну, а
+    /// виправлення наголосу не має відсувати засинання.
+    func rereadCurrentSentence() {
+        guard let synthesizer, let locator = spokenLocator else { return }
+        synthesizer.start(from: locator)
+    }
+
     /// Передає синтезаторові обраний голос.
     ///
     /// Швидкість підхоплюється сама: її ставить `RateSetter` на кожне
@@ -386,6 +415,7 @@ extension SpeechController: PublicationSpeechSynthesizerDelegate {
         case .stopped:
             playback = .stopped
             spokenText = nil
+            spokenLocator = nil
             lastFollowedLocator = nil
             releasePageTurning()
             clearHighlight()
@@ -395,6 +425,7 @@ extension SpeechController: PublicationSpeechSynthesizerDelegate {
         case let .paused(utterance):
             playback = .paused
             spokenText = utterance.text
+            spokenLocator = utterance.locator
             // Пауза вертає керування гортанням людині — так домовлено: доки
             // читає голос, сторінки його, після паузи її.
             releasePageTurning()
@@ -404,6 +435,7 @@ extension SpeechController: PublicationSpeechSynthesizerDelegate {
         case let .playing(utterance, _):
             playback = .playing
             spokenText = utterance.text
+            spokenLocator = utterance.locator
             highlight(utterance)
             follow(utterance)
             updateNowPlaying()

@@ -8,6 +8,10 @@ import SwiftUI
 struct SpeechSettingsView: View {
     let speech: SpeechController
 
+    /// Відкрити вікно наголосів. Робить це господар аркушів, бо два аркуші
+    /// одночасно SwiftUI не показує: цей треба спершу закрити.
+    var onEditStresses: () -> Void = {}
+
     @Environment(SpeechSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
 
@@ -66,6 +70,14 @@ struct SpeechSettingsView: View {
                     Toggle("Читати далі", isOn: $settings.continueInBackground)
 
                     Text("Вимкнено — читання стає на паузу, коли вікно згортають або екран блокують.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                Section("Наголоси") {
+                    Button("Виправити наголос…") { onEditStresses() }
+
+                    Text("Голос читає наголоси зі словника на 2,8 млн форм, але омографи («но́ги» чи «ноги́») він навмисно не озвучує: їх вирішує речення. Тут ви кажете, як читати саме ваші слова.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

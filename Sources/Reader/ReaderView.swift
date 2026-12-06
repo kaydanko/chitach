@@ -58,6 +58,7 @@ struct ReaderView: View {
     @State private var contents: [TableOfContentsEntry] = []
     @State private var isShowingContents = false
     @State private var isShowingSpeechSettings = false
+    @State private var isShowingStressEditor = false
 
     private enum PageDirection { case backward, forward }
 
@@ -140,7 +141,19 @@ struct ReaderView: View {
                 .environment(store)
         }
         .sheet(isPresented: $isShowingSpeechSettings) {
-            SpeechSettingsView(speech: host.speech)
+            SpeechSettingsView(speech: host.speech) {
+                isShowingSpeechSettings = false
+                isShowingStressEditor = true
+            }
+        }
+        // Вікно наголосів знає речення, яке звучить, і після збереження
+        // перечитує його з початку: читач має почути правку одразу.
+        .sheet(isPresented: $isShowingStressEditor) {
+            StressEditorView(
+                lookup: host.speech.stress,
+                sentence: host.speech.spokenText ?? "",
+                onSave: { host.speech.rereadCurrentSentence() }
+            )
         }
         .sheet(isPresented: $isShowingContents) {
             TableOfContentsView(
@@ -375,6 +388,11 @@ struct ReaderView: View {
             }
             speechButton("xmark", label: "Спинити читання") {
                 host.speech.stop()
+            }
+            // Помилку в наголосі чують у потоці, і виправити її треба тут, а
+            // не згадуючи слово хвилину згодом у налаштуваннях.
+            speechButton("character.cursor.ibeam", label: "Наголос не той") {
+                isShowingStressEditor = true
             }
 
             Text(host.speech.spokenText ?? "")

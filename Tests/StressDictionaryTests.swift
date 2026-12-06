@@ -28,6 +28,20 @@ struct StressDictionaryTests {
         #expect(stress.stresses(for: "ЄАР") == [2])
     }
 
+    @Test("Омографи, де наголос не вагається, вернені в словник")
+    func settledHomographs() throws {
+        let stress = try dictionary()
+        // `Scripts/uk-stress-homographs.txt` — третє джерело. У списку
+        // омографів злитого проєкту `коли` стоїть через іменник «коли» (палі),
+        // а `далі` — через прізвище Далі, і в прозі такого не буває. Форми
+        // вернені лише там, де корпус Open TTS і MIT-словник кажуть одне:
+        // це найчастіші пропуски на «Intermezzo», 4 пункти покриття.
+        #expect(stress.stresses(for: "коли") == [4])
+        #expect(stress.stresses(for: "вона") == [4])
+        #expect(stress.stresses(for: "того") == [4])
+        #expect(stress.stresses(for: "далі") == [2])
+    }
+
     @Test("Форми з корпусу Open TTS дійшли до застосунку")
     func corpusForms() throws {
         let stress = try dictionary()
@@ -51,10 +65,9 @@ struct StressDictionaryTests {
         // мовчить. Та сама причина, через яку відкидаємо форми з двома
         // наголосами на одне слово.
         //
-        // Ціна зміряна: на «Intermezzo» це 7 відсоткових пунктів покриття,
-        // бо серед омографів половина службових слів. Саме ці місця й
-        // виправляє словник користувача.
-        for word in ["ноги", "руки", "поля", "самі", "мого", "коли", "зараз"] {
+        // Ціна зміряна: на «Intermezzo» це 4 відсоткові пункти покриття.
+        // Саме ці місця й виправляє словник читача (`UserStressTests`).
+        for word in ["ноги", "руки", "поля", "самі", "мого", "слова", "води"] {
             #expect(stress.stresses(for: word) == nil, "«\(word)» має бути відсутнє")
         }
     }

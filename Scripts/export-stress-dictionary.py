@@ -12,11 +12,16 @@
 інтерпретатора myVoiceGenerator, а не лише текстових файлів. Деталі правила
 й ціну див. у шапці `permissive-stress-dict.py`.
 
-Омографів не беремо з жодного джерела: `uk_homographs.txt` злитого проєкту
-перелічує форми, наголос яких вирішує речення. «Ноги» бувають но́ги й ноги́,
-і вибрати можна лише з речення, а речення ми не розбираємо. Саме тут у
-застосунку вступає словник користувача: що голос прочитав не так, те читач
-виправляє сам.
+Омографів не беремо: `uk_homographs.txt` злитого проєкту перелічує форми,
+наголос яких вирішує речення. «Ноги» бувають но́ги й ноги́, а речення ми не
+розбираємо. Саме тут у застосунку вступає словник користувача: що голос
+прочитав не так, те читач виправляє сам.
+
+Виняток — `Scripts/uk-stress-homographs.txt`: 50 форм із того списку, де
+наголос насправді не вагається (`коли` стоїть там через іменник «коли», якого
+в прозі не буває). Воно читається останнім і фільтр двозначності на нього не
+діє — ці форми омографи за визначенням. Правило відбору див. у шапці
+`mine-stress-corpus.py`: підтверджені двома незалежними ознаками.
 
 Запускається вручну, коли словник оновили: він оновлюється разом із версією
 застосунку (див. PLAN-TTS.md), а не сам собою. Застосунок нічого не тягне з
@@ -24,7 +29,8 @@
 
     ~/proj/myVoiceGenerator/.venv/bin/python Scripts/permissive-stress-dict.py
     Scripts/export-stress-dictionary.py [--source ШЛЯХ] [--extra ШЛЯХ ...]
-                                        [--ambiguous ШЛЯХ] [--out ШЛЯХ]
+                                        [--ambiguous ШЛЯХ] [--settled ШЛЯХ]
+                                        [--out ШЛЯХ]
 
 Вихід — `Sources/Resources/uk-stress.bin.xz`, його й комітимо. Розпаковує
 його `Scripts/unpack-stress-dictionary.py` під час збірки: у git лежить 1,7 МБ,
@@ -114,18 +120,24 @@ def read_sources(
     primary: pathlib.Path,
     extras: list[pathlib.Path],
     ambiguous: frozenset[str] = frozenset(),
+    settled: pathlib.Path | None = None,
 ) -> list[tuple[str, tuple[int, ...]]]:
-    """Основне джерело, тоді дозвільні — ті дають лише форми, яких бракує.
+    """Основне джерело, тоді дозвільні, тоді вернені омографи.
 
     Порядок важить: якби дозвільні джерела читалися перед основним, вони
     перебивали б його там, де він має рацію, а зміряна точність 99,61% саме
-    в нього.
+    в нього. Вернені омографи читаються останніми й без фільтра двозначності:
+    вони в тому списку й стоять, тому інакше не доїхали б.
     """
     entries: dict[str, tuple[int, ...]] = {}
     read_into(entries, primary, ambiguous)
     for path in extras:
         before = len(entries)
         read_into(entries, path, ambiguous)
+        print(f"    з них нових: {len(entries) - before}")
+    if settled:
+        before = len(entries)
+        read_into(entries, settled)
         print(f"    з них нових: {len(entries) - before}")
     return sorted(entries.items())
 
@@ -280,6 +292,12 @@ def main() -> None:
         help="форми, де наголос вирішує речення; не беремо з жодного джерела",
     )
     parser.add_argument(
+        "--settled",
+        type=pathlib.Path,
+        default=root / "Scripts/uk-stress-homographs.txt",
+        help="омографи, де наголос не вагається; читаються без фільтра",
+    )
+    parser.add_argument(
         "--out", type=pathlib.Path, default=root / "Sources/Resources/uk-stress.bin.xz"
     )
     args = parser.parse_args()
@@ -306,7 +324,8 @@ def main() -> None:
     )
     print(f"Омографів (не везем): {len(ambiguous)} з {args.ambiguous.name}")
 
-    entries = read_sources(args.source, args.extra, ambiguous)
+    print(f"Вернені омографи: {args.settled}")
+    entries = read_sources(args.source, args.extra, ambiguous, args.settled)
     print(f"  разом {len(entries)} форм")
     blob = pack(entries)
     squeezed = lzma.compress(blob, preset=9 | lzma.PRESET_EXTREME)
