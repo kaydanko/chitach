@@ -78,6 +78,60 @@ struct ChytachApp: App {
                     .keyboardShortcut(.downArrow, modifiers: .command)
                     .disabled(store.bookURL == nil)
             }
+
+            // Читання вголос окремим меню, і це не прикраса. На Mac два
+            // наявні способи вказати місце — alt+клік по абзацу й «Читати
+            // звідси» в меню виділення — не видно ніде: про перший сказано
+            // лише в налаштуваннях, а друге ховається за правим кліком.
+            // Пункт меню видно завжди, і скорочення він показує сам.
+            //
+            // Пробіл лишається як був, тож тут його немає: у меню він
+            // перехоплював би введення й на екрані бібліотеки.
+            CommandMenu("Читання") {
+                Button("Читати вголос або пауза") {
+                    store.pendingSpeechCommand = .playOrPause
+                }
+                .keyboardShortcut("r", modifiers: .command)
+                .disabled(store.bookURL == nil)
+
+                Button("Читати з виділеного") {
+                    store.pendingSpeechCommand = .fromSelection
+                }
+                .keyboardShortcut("r", modifiers: [.command, .option])
+                .disabled(store.bookURL == nil)
+
+                Button("Спинити читання") {
+                    store.pendingSpeechCommand = .stop
+                }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(store.bookURL == nil)
+
+                Divider()
+
+                Button("Попереднє речення") {
+                    store.pendingSpeechCommand = .previousSentence
+                }
+                .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+                .disabled(store.bookURL == nil)
+
+                Button("Наступне речення") {
+                    store.pendingSpeechCommand = .nextSentence
+                }
+                .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                .disabled(store.bookURL == nil)
+
+                Divider()
+
+                Button("Голос і швидкість…") {
+                    store.pendingSpeechCommand = .settings
+                }
+                .disabled(store.bookURL == nil)
+
+                Button("Виправити наголос…") {
+                    store.pendingSpeechCommand = .stresses
+                }
+                .disabled(store.bookURL == nil)
+            }
         }
     }
 }

@@ -83,7 +83,7 @@ struct SpeechSettingsView: View {
                 }
 
                 Section("Як почати") {
-                    Text("Пробіл пускає й спиняє читання. Alt і клік по тексту починає читати з того абзацу; те саме робить «Читати звідси» в меню виділення.")
+                    Text(startHint)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -130,6 +130,17 @@ struct SpeechSettingsView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// Як почати читати. На Mac те саме є в меню «Читання», і сказати про це
+    /// треба: alt+клік і меню виділення не видно ніде, доки про них не знаєш,
+    /// а пункт меню показує і себе, і своє скорочення.
+    private var startHint: LocalizedStringKey {
+        #if targetEnvironment(macCatalyst)
+            "Меню «Читання» має все те саме зі скороченнями. Пробіл пускає й спиняє читання. Alt і клік по тексту починає читати з того абзацу; те саме робить «Читати звідси» в меню виділення під правим кліком."
+        #else
+            "Пробіл пускає й спиняє читання. Alt і клік по тексту починає читати з того абзацу; те саме робить «Читати звідси» в меню виділення."
+        #endif
     }
 
     private var hint: LocalizedStringKey {

@@ -440,6 +440,16 @@
         }
       }
     },
+    "Голос і швидкість…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice and Speed…"
+          }
+        }
+      }
+    },
     "Голосу для цієї книги в системі немає.": {
       "localizations": {
         "en": {
@@ -676,6 +686,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Smaller Text"
+          }
+        }
+      }
+    },
+    "Меню «Читання» має все те саме зі скороченнями. Пробіл пускає й спиняє читання. Alt і клік по тексту починає читати з того абзацу; те саме робить «Читати звідси» в меню виділення під правим кліком.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Reading menu has all of this with shortcuts. Space starts and stops reading. Option-click the text to read from that paragraph; so does “Read from here” in the selection menu under a right click."
           }
         }
       }
@@ -1441,6 +1461,16 @@
         }
       }
     },
+    "Читання": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading"
+          }
+        }
+      }
+    },
     "Читання вголос": {
       "localizations": {
         "en": {
@@ -1461,12 +1491,32 @@
         }
       }
     },
+    "Читати вголос або пауза": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read Aloud or Pause"
+          }
+        }
+      }
+    },
     "Читати далі": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Keep reading"
+          }
+        }
+      }
+    },
+    "Читати з виділеного": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read from Selection"
           }
         }
       }

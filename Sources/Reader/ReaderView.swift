@@ -129,6 +129,21 @@ struct ReaderView: View {
                 }
             }
         }
+        // Команди читання вголос із рядка меню. Аркуші відкриваємо тут, а не
+        // в `ChytachApp`: там немає ні `host`, ні стану аркушів.
+        .onChange(of: store.pendingSpeechCommand) { _, command in
+            guard let command else { return }
+            store.pendingSpeechCommand = nil
+            switch command {
+            case .playOrPause: host.speech.pauseOrResume()
+            case .stop: host.speech.stop()
+            case .nextSentence: host.speech.next()
+            case .previousSentence: host.speech.previous()
+            case .fromSelection: host.readAloudFromSelection(nil)
+            case .settings: isShowingSpeechSettings = true
+            case .stresses: isShowingStressEditor = true
+            }
+        }
         .onChange(of: store.appearanceRevision) {
             Task { await host.refreshAppearance() }
         }
