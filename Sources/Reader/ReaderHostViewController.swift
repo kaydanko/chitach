@@ -523,7 +523,13 @@ final class ReaderHostViewController: UIViewController {
     /// неї, приймалося, а тоді тихо перекривалося початковою прокруткою.
     /// Обмежено за часом, щоб гортання не зависло, якщо готовність не настане;
     /// відлік довший за холодний старт WebKit (до 5 с).
-    private func waitUntilReady(timeout: Duration = .seconds(10)) async -> Bool {
+    ///
+    /// Не `private`: цією ж ознакою готовності користуються інтеграційні
+    /// тести навігатора. Інакше вони чекали б на `currentLocation != nil` —
+    /// а Readium виставляє позицію ще до початкової прокрутки, тож тести
+    /// керували б навігатором саме в ту мить, коли застосунок навмисне
+    /// нічого йому не дозволяє.
+    func waitUntilReady(timeout: Duration = .seconds(10)) async -> Bool {
         let deadline = ContinuousClock.now + timeout
         var readySince: ContinuousClock.Instant?
 
