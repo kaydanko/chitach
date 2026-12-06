@@ -141,6 +141,29 @@ ShareAlike накривав би сам твір і його переробки,
 корпус Open TTS і `uk_stress_repo.txt` кажуть одне. Решту — `нічого`, `поля`,
 `говори` — закриває сам читач у своєму словнику наголосів.
 
+## Окремо: еталон наголосів (у застосунок не входить)
+
+`Scripts/uk-stress-benchmark.csv` — 1 026 речень, де наголоси розставив носій
+мови вручну. Ним `Scripts/eval-stress-benchmark.py` міряє наш словник, щоб
+число можна було поставити поряд із чужими системами.
+
+| Джерело | Ліцензія | Що дає |
+|---|---|---|
+| [lang-uk/ukrainian-tts-preprocessing](https://github.com/lang-uk/ukrainian-tts-preprocessing) | **Apache 2.0** | `lexical_stress_benchmark/data/lexical_stress_dataset.csv` |
+
+Набір опублікований з роботою Anastasiia Senyk, Mykhailo Lukianchuk,
+Valentyna Robeiko, Yurii Paniv, «Context-Aware Lexical Stress Prediction and
+Phonemization for Ukrainian TTS Systems», UNLP 2025
+([aclanthology.org/2025.unlp-1.11](https://aclanthology.org/2025.unlp-1.11/)).
+Речення взяті з Вікіпедії та корпусу ГРАК, наголоси двозначних слів звірені
+зі «Словниками України» ULIF.
+
+Apache 2.0 вимагає згадки, і вона тут. Але на екран **Ліцензії** цей файл не
+йде: він лежить у `Scripts/`, не потрапляє в бандл і не поширюється разом із
+застосунком. Так само, як `Scripts/uk-stress-corpus.txt` — із тією різницею,
+що з корпусу форми **їдуть** у словник, тож той згадувати в застосунку треба,
+а цей ні.
+
 ## Окремо: референсні матеріали
 
 `Reference/fbreader-appstore/` містить скриншоти зі сторінки FBReader в
