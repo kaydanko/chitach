@@ -42,9 +42,9 @@ final class SpeechController {
     ///
     /// Живе тут, а не в `SpeechSettings`, бо потрібне рушієві озвучення, а не
     /// налаштуванням. Системний голос наголосів не чує зовсім — зміряно, див.
-    /// `StressDictionary`, — тож поки що цим користується лише вікно правок.
-    /// Piper (0.4.0) питатиме `stress.marked(_:)` на кожне слово.
-    let stress = StressLookup.standard()
+    /// `StressDictionary`; читає їх `PiperEngine`, якому цей словник і
+    /// віддають при створенні.
+    let stress: StressLookup
 
     /// Місце речення, яке звучить.
     ///
@@ -115,8 +115,28 @@ final class SpeechController {
         self.directionalNavigation = directionalNavigation
         self.goToLocator = goToLocator
 
+        let stress = StressLookup.standard()
+        self.stress = stress
+
         let rateSetter = RateSetter(settings: settings)
         engineDelegate = rateSetter
+
+        // Нейронний рушій створюємо тут, а не у фабриці: фабрику Readium
+        // кличе з `lazy var`, тобто невідомо з якого актора, а Piper
+        // народжується на головному — йому потрібен словник наголосів.
+        //
+        // Системний рушій, навпаки, лишається лінивим: `AVSpeechSynthesizer`
+        // на відкритті книги гальмував гортання (зміряно — інтеграційний
+        // тест навігатора падав на `goForward`), а потрібен він лише тоді,
+        // коли справді читають не українською.
+        //
+        // Якщо моделі немає, `PiperEngine` не створюється, і читаємо
+        // системним голосом, як читали до 0.4.0.
+        let piper = PiperEngine(
+            stress: stress,
+            settings: settings,
+            fallback: { AVTTSEngine(delegate: rateSetter) }
+        )
 
         synthesizer = PublicationSpeechSynthesizer(
             publication: publication,
@@ -124,7 +144,7 @@ final class SpeechController {
                 defaultLanguage: resolvedLanguage,
                 voiceIdentifier: settings.voiceIdentifier
             ),
-            engineFactory: { AVTTSEngine(delegate: rateSetter) }
+            engineFactory: { piper ?? AVTTSEngine(delegate: rateSetter) as TTSEngine }
         )
         synthesizer?.delegate = self
 
@@ -187,7 +207,15 @@ final class SpeechController {
         return all
             .filter { $0.language.code.bcp47.prefix(2).lowercased() == wanted }
             .sorted { left, right in
-                Self.rank(left.quality) > Self.rank(right.quality)
+                // Свої голоси попереду системних, і не з гордощів: модель
+                // зветься `medium`, тобто за системною шкалою вона нібито
+                // гірша за «покращену» Лесю. Шкала міряє не те. Леся не чує
+                // наголосів зовсім — зміряно, див. `StressDictionary`, — а
+                // перший рядок списку це те, що читач почує, не обираючи.
+                let ourLeft = PiperModel.Voice.withIdentifier(left.identifier) != nil
+                let ourRight = PiperModel.Voice.withIdentifier(right.identifier) != nil
+                guard ourLeft == ourRight else { return ourLeft }
+                return Self.rank(left.quality) > Self.rank(right.quality)
             }
     }
 

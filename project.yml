@@ -148,6 +148,20 @@ targets:
         DEVELOPMENT_TEAM: ""
         CODE_SIGN_STYLE: Automatic
         ENABLE_USER_SCRIPT_SANDBOXING: YES
+        # Нейронний голос: ONNX Runtime і обгортка над ним мовою ObjC++.
+        #
+        # Рушій у git не лежить — його приносить Scripts/fetch-onnxruntime.sh
+        # зі звіркою SHA-256 і розкладає по теках на платформу. Шлях вибираємо
+        # за SDK, бо шматок під Mac Catalyst у них не той, що під iOS: він
+        # зроблений із macOS-шматка переписуванням платформи, див. скрипт.
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/Chytach-Bridging-Header.h
+        CLANG_CXX_LANGUAGE_STANDARD: c++17
+        CLANG_CXX_LIBRARY: libc++
+        HEADER_SEARCH_PATHS: $(SRCROOT)/Vendor/onnxruntime/include
+        OTHER_LDFLAGS: -lonnxruntime -lc++ -weak_framework CoreML
+        LIBRARY_SEARCH_PATHS[sdk=iphoneos*]: $(SRCROOT)/Vendor/onnxruntime/lib/iphoneos
+        LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]: $(SRCROOT)/Vendor/onnxruntime/lib/iphonesimulator
+        LIBRARY_SEARCH_PATHS[sdk=macosx*]: $(SRCROOT)/Vendor/onnxruntime/lib/maccatalyst
 
   ChytachTests:
     type: bundle.unit-test

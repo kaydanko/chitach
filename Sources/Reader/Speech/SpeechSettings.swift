@@ -17,6 +17,7 @@ final class SpeechSettings {
     private static let speedKey = "speechSpeed"
     private static let sleepKey = "speechSleepMinutes"
     private static let backgroundKey = "speechContinueInBackground"
+    private static let piperMigrationKey = "speechVoiceMigratedToPiper"
 
     // MARK: - Швидкість
 
@@ -182,7 +183,24 @@ final class SpeechSettings {
         } else {
             storedSpeed = Self.defaultSpeed
         }
-        storedVoiceIdentifier = defaults.string(forKey: Self.voiceKey)
+        var savedVoice = defaults.string(forKey: Self.voiceKey)
+
+        // Поява нейронного голосу скасовує старий вибір — один раз.
+        //
+        // Той вибір зроблено, коли своїх голосів не було: Леся була єдиним
+        // українським голосом, який узагалі є. Лишити її означало б, що
+        // читач ставить модель на 77 МБ і не чує жодної різниці, поки сам не
+        // здогадається залізти в налаштування. Тому при першій появі моделі
+        // системний голос забуваємо, і рушій бере свій типовий за мовою
+        // книги; усе, що читач вибере після цього, лишається при ньому.
+        if !defaults.bool(forKey: Self.piperMigrationKey), PiperModel.isInstalled {
+            defaults.set(true, forKey: Self.piperMigrationKey)
+            if let saved = savedVoice, PiperModel.Voice.withIdentifier(saved) == nil {
+                savedVoice = nil
+                defaults.removeObject(forKey: Self.voiceKey)
+            }
+        }
+        storedVoiceIdentifier = savedVoice
         storedSleepMinutes = (defaults.object(forKey: Self.sleepKey) as? Int)
             .flatMap { Self.sleepOptions.contains($0) ? $0 : nil }
         storedContinueInBackground = defaults.object(forKey: Self.backgroundKey) as? Bool ?? true

@@ -500,6 +500,16 @@
         }
       }
     },
+    "За мовою книги": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By book language"
+          }
+        }
+      }
+    },
     "Задонатити через monobank": {
       "localizations": {
         "en": {
@@ -1167,16 +1177,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sepia"
-          }
-        }
-      }
-    },
-    "Системний": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "System"
           }
         }
       }

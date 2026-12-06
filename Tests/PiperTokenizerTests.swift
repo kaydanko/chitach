@@ -1,0 +1,186 @@
+import Foundation
+import Testing
+@testable import Chytach
+
+/// Еталонні номери взяті зі скрипта, яким зроблено кліпи для прослуховування
+/// 5 грудня 2026 (`say.py`): саме той порядок токенів модель і чула, і саме
+/// ті кліпи читач оцінив вухом. Якщо тут щось розійдеться, розійдеться й
+/// звук.
+@Suite("Токенізатор Piper")
+struct PiperTokenizerTests {
+
+    // MARK: - Таблиця
+
+    @Test("Таблиця моделі — рівно 49 символів")
+    func tableSize() {
+        #expect(PiperTokenizer.symbols.count == 49)
+        // Номери щільні від 0 до 48: модель приймає індекс у матрицю
+        // вкладень, і дірка в нумерації означала б, що таблиця не та.
+        #expect(Set(PiperTokenizer.symbols.values) == Set(0 ... 48))
+    }
+
+    @Test("Службові символи на своїх номерах")
+    func specialSymbols() {
+        #expect(PiperTokenizer.symbols["_"] == 0)
+        #expect(PiperTokenizer.symbols["^"] == 1)
+        #expect(PiperTokenizer.symbols["$"] == 2)
+        #expect(PiperTokenizer.symbols[" "] == 3)
+        #expect(PiperTokenizer.symbols["\u{0301}"] == 45)
+    }
+
+    @Test("Великих літер, цифр і латиниці в таблиці немає")
+    func tableHasNoStrangers() {
+        for character in PiperTokenizer.symbols.keys {
+            #expect(!character.isNumber)
+            #expect(character.lowercased() == String(character))
+            #expect(!("a" ... "z").contains(character))
+        }
+    }
+
+    // MARK: - Номери фонем
+
+    @Test("Одне слово: ^ _ щ _ е _ $")
+    func singleWord() {
+        #expect(PiperTokenizer.tokens(for: "Ще") == [1, 0, 41, 0, 18, 0, 2])
+    }
+
+    @Test("Речення з наголосом — байт за байтом як в еталоні")
+    func sentenceWithStress() {
+        // «Лишилось тільки ще спакува́тись.» — те саме речення з «Intermezzo»,
+        // на якому системний голос читав «шпакуватись».
+        let expected: [Int64] = [
+            1, 0, 27, 0, 22, 0, 40, 0, 22, 0, 27, 0, 30, 0, 33, 0, 42, 0, 3, 0,
+            34, 0, 23, 0, 27, 0, 42, 0, 26, 0, 22, 0, 3, 0, 41, 0, 18, 0, 3, 0,
+            33, 0, 31, 0, 12, 0, 26, 0, 35, 0, 14, 0, 12, 0, 45, 0, 34, 0, 22,
+            0, 33, 0, 42, 0, 8, 0, 2,
+        ]
+        #expect(PiperTokenizer.tokens(for: "Лишилось тільки ще спакува́тись.") == expected)
+    }
+
+    @Test("Акут після «ї» лишається окремим токеном")
+    func acuteAfterPrecomposedLetter() {
+        // NFC не склеює «ї» з акутом — такої готової літери в Unicode немає.
+        #expect(PiperTokenizer.tokens(for: "ї́хав") == [1, 0, 24, 0, 45, 0, 37, 0, 12, 0, 14, 0, 2])
+    }
+
+    @Test("Між кожною парою символів стоїть PAD")
+    func padBetweenEverySymbol() {
+        let ids = PiperTokenizer.tokens(for: "вода")
+        #expect(ids.first == 1)
+        #expect(ids.last == 2)
+        // ^ _ в _ о _ д _ а _ $
+        #expect(ids.count == 2 + 4 * 2 + 1)
+        for (index, id) in ids.enumerated() where index % 2 == 1 {
+            #expect(id == 0)
+        }
+    }
+
+    // MARK: - Зведення до таблиці
+
+    @Test("Три види апострофа зводяться до одного")
+    func apostrophes() {
+        let expected: [Int64] = [1, 0, 21, 0, 5, 0, 24, 0, 33, 0, 34, 0, 22, 0, 2]
+        for variant in ["з'їсти", "з’їсти", "зʼїсти", "з`їсти"] {
+            #expect(PiperTokenizer.tokens(for: variant) == expected, "варіант \(variant)")
+        }
+    }
+
+    @Test("Лапки зникають, дужки стають комами")
+    func quotesAndBrackets() {
+        #expect(PiperTokenizer.normalized("«Інтермеццо»") == "інтермеццо")
+        #expect(PiperTokenizer.normalized("Київ (столиця)") == "київ ,столиця,")
+    }
+
+    @Test("Три точки — одна точка, кілька пробілів — один")
+    func ellipsisAndSpaces() {
+        #expect(PiperTokenizer.normalized("Он  під   небом…") == "он під небом.")
+    }
+
+    @Test("Коротке тире зводиться до довгого, яке модель знає")
+    func dashes() {
+        #expect(PiperTokenizer.normalized("так – ні") == "так — ні")
+        #expect(PiperTokenizer.symbols["—"] == 48)
+        #expect(PiperTokenizer.symbols["–"] == nil)
+    }
+
+    @Test("Невидимі символи з EPUB зникають, не розрізаючи слова")
+    func invisibleCharacters() {
+        // М'який перенос, нульової ширини й BOM трапляються просто в тексті
+        // розділу. Якби вони лишалися, модель отримала б слово навпіл.
+        #expect(PiperTokenizer.normalized("спаку\u{00AD}ватись") == "спакуватись")
+        #expect(PiperTokenizer.normalized("сло\u{200B}во") == "слово")
+        #expect(PiperTokenizer.normalized("он\u{00A0}під") == "он під")
+    }
+
+    @Test("Російські літери в цитаті не забирають із собою склад")
+    func russianLetters() {
+        #expect(PiperTokenizer.normalized("Ёлка") == "йолка")
+        #expect(PiperTokenizer.normalized("мы") == "ми")
+        #expect(PiperTokenizer.normalized("это") == "ето")
+    }
+
+    @Test("Латиниця читається з акцентом, а не зникає")
+    func latinTransliteration() {
+        // Груба транслітерація свідомо: зникле слово гірше за прочитане
+        // кривувато, бо про зникле слухач не знає нічого.
+        #expect(PiperTokenizer.normalized("Wi-Fi") == "ві-фі")
+        #expect(PiperTokenizer.unsupported(in: "Wi-Fi").isEmpty)
+    }
+
+    @Test("Цифри поки що дірка, і дірку видно")
+    func digitsAreAKnownHole() {
+        // Числа потребують розгортання в слова з узгодженням відмінка
+        // («у 1905 році» → «у тисяча дев'ятсот п'ятому році»), і це окрема
+        // робота. Доки її немає, цифра зникає — але `unsupported` про це
+        // каже, щоб дірка не була тихою.
+        #expect(PiperTokenizer.unsupported(in: "1905 рік") == Set("1905"))
+        #expect(PiperTokenizer.tokens(for: "1905") == [1, 0, 2])
+    }
+
+    // MARK: - Наголоси
+
+    @Test("Наголос приходить зі словника читача")
+    func stressFromUserDictionary() throws {
+        let lookup = StressLookup(user: UserStressDictionary(fileURL: nil), bundled: nil)
+        lookup.user.put(try #require(try? UserStressEntry.parse("фІксити").get()))
+
+        #expect(PiperTokenizer.marked("фіксити", using: lookup) == "фі́ксити")
+        // ^ _ ф _ і _ ◌́ _ к ... — акут окремим токеном після «і».
+        let ids = PiperTokenizer.tokens(for: "фіксити", using: lookup)
+        #expect(ids.contains(45))
+    }
+
+    @Test("Односкладові слова не позначаємо")
+    func monosyllablesStayPlain() throws {
+        let lookup = StressLookup(user: UserStressDictionary(fileURL: nil), bundled: nil)
+        lookup.user.put(try #require(try? UserStressEntry.parse("Ось").get()))
+        // Наголос у «ось» один можливий, тож позначати нічого: позначати
+        // все підряд робить гірше, зміряно.
+        #expect(PiperTokenizer.marked("ось", using: lookup) == "ось")
+    }
+
+    @Test("Своїй розмітці в тексті не перебиваємо")
+    func alreadyMarkedWordIsLeftAlone() throws {
+        let lookup = StressLookup(user: UserStressDictionary(fileURL: nil), bundled: nil)
+        lookup.user.put(try #require(try? UserStressEntry.parse("водА").get()))
+        // Автор книжки поставив наголос сам — його і читаємо.
+        #expect(PiperTokenizer.marked("во́да", using: lookup) == "во́да")
+    }
+
+    @Test("Акут не ріже слово навпіл")
+    func acuteDoesNotSplitWords() throws {
+        let lookup = StressLookup(user: UserStressDictionary(fileURL: nil), bundled: nil)
+        lookup.user.put(try #require(try? UserStressEntry.parse("грубіЯньте").get()))
+        // Пастка зміряна: `\w` не включає U+0301, тож наївна межа слова
+        // розрізала б «грубія́ньте» на «грубія» і «ньте» — рівно на наголосі.
+        let marked = PiperTokenizer.marked("Він сказав: грубія́ньте далі.", using: lookup)
+        #expect(marked.contains("грубія́ньте"))
+    }
+
+    @Test("Розділові знаки й пробіли наголос не зачіпає")
+    func markingKeepsPunctuation() {
+        let lookup = StressLookup(user: UserStressDictionary(fileURL: nil), bundled: nil)
+        let text = "Он, під небом — небо. Так?"
+        #expect(PiperTokenizer.marked(text, using: lookup) == text)
+    }
+}

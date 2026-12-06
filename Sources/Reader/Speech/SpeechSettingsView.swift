@@ -25,7 +25,10 @@ struct SpeechSettingsView: View {
                         missingVoiceNote
                     } else {
                         Picker("Голос", selection: $settings.voiceIdentifier) {
-                            Text("Системний").tag(String?.none)
+                            // «Системний» більше не описує цей вибір: коли
+                            // модель на місці, порожній вибір означає наш
+                            // голос українською і системний для решти.
+                            Text("За мовою книги").tag(String?.none)
                             ForEach(voices, id: \.identifier) { voice in
                                 voiceLabel(voice).tag(String?.some(voice.identifier))
                             }
