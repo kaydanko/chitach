@@ -335,23 +335,48 @@ final class ReaderHostViewController: UIViewController {
 
     /// Чи накривати читалку на час цього переходу.
     ///
-    /// Накриваємо лише там, де сторінку справді будують із нуля. Білим
-    /// світить **новий** `WKWebView`: Readium заводить його під кожен ресурс
-    /// публікації, і доки документ не намальовано, вид стоїть порожній. У
-    /// межах того самого ресурсу вид уже є, уже пофарбований і вже з
-    /// текстом — накривати там нема від чого.
+    /// Питання тут рівно одне: чи готовий текст показатися без білого.
+    /// Білим світить `WKWebView`, у якому документа ще немає, — Readium
+    /// заводить окремий вид під кожен ресурс публікації. Якщо вид під цей
+    /// ресурс уже є й уже дочитав, текст готовий, і накривати його чорним
+    /// означало б ховати те, що людина й хоче бачити.
     ///
     /// Різниця видно саме на смузі. Перемотування питає перехід десятки
     /// разів на секунду, і шар на кожному кроці означав, що тягнеш наосліп:
-    /// замість тексту чорне, доки не відпустиш. Тепер чорне буває лише на
-    /// межі розділу — там, де інакше був би спалах білого.
+    /// замість тексту чорне, доки не відпустиш. Тепер чорне буває лише там,
+    /// де інакше був би спалах білого.
+    ///
+    /// Не «той самий ресурс», а саме «готовий»: Readium тримає завантаженими
+    /// ще кілька сторінок наперед і назад (за замовчуванням 6 позицій уперед,
+    /// 2 назад), і всі вони готові. Перша спроба питала про ресурс і накривала
+    /// сусідній розділ дарма — видно було на знімку, де текст просвічував
+    /// крізь шар.
     ///
     /// Звичайне гортання кнопками не накриває зовсім і білим не світить
-    /// навіть на межі розділів: воно анімоване, сусідній ресурс Readium
-    /// тримає завантаженим заздалегідь. З'їжджає все на стрибках.
-    private func needsBackdrop(goingTo locator: Locator) -> Bool {
-        guard let current = navigator.currentLocation?.href else { return true }
-        return locator.href != current
+    /// навіть на межі розділів — із тієї самої причини. З'їжджає все на
+    /// стрибках у незавантажене.
+    ///
+    /// Не `private`: тест питає це напряму, бо поведінку шару зміряти можна,
+    /// а рішення — лише спитавши.
+    func needsBackdrop(goingTo locator: Locator) -> Bool {
+        !isReady(locator)
+    }
+
+    /// Чи лежить ресурс цього локатора в готовому `WKWebView`.
+    ///
+    /// Readium віддає кожен ресурс за власною адресою `readium://<id>/<href>`,
+    /// і `WKWebView.url` — властивість публічна, тож питати можна чесно, без
+    /// копання у нутрощі навігатора. `isLoading` відрізняє готовий вид від
+    /// того, який саме зараз вантажиться наперед.
+    private func isReady(_ locator: Locator) -> Bool {
+        let wanted = locator.href.string.removingPercentEncoding ?? locator.href.string
+        var views: [WKWebView] = []
+        Self.collectWebViews(from: navigator.view, into: &views)
+        return views.contains { webView in
+            guard !webView.isLoading, let url = webView.url else { return false }
+            let path = String(url.path.drop { $0 == "/" })
+            return path == wanted
+        }
     }
 
     /// Фарбує webview, доки Readium збирає нову сторінку.
@@ -995,14 +1020,14 @@ final class ReaderHostViewController: UIViewController {
     /// нізвідки взятися. Самого кольору тут замало — біле малює WebKit
     /// усередині свого шару, вище за тло `UIView`.
     var webViewIdentities: Set<ObjectIdentifier> {
-        var found = Set<ObjectIdentifier>()
+        var found: [WKWebView] = []
         Self.collectWebViews(from: navigator.view, into: &found)
-        return found
+        return Set(found.map(ObjectIdentifier.init))
     }
 
-    private static func collectWebViews(from view: UIView, into found: inout Set<ObjectIdentifier>) {
+    private static func collectWebViews(from view: UIView, into found: inout [WKWebView]) {
         if let webView = view as? WKWebView {
-            found.insert(ObjectIdentifier(webView))
+            found.append(webView)
         }
         for subview in view.subviews {
             collectWebViews(from: subview, into: &found)

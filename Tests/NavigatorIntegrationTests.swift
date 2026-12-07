@@ -447,6 +447,30 @@ struct NavigatorIntegrationTests {
 
         #expect(sawCover, "стрибок в інший ресурс лишився без шару — буде спалах білого")
     }
+
+    /// Саме рішення, а не його наслідок.
+    ///
+    /// Поведінку шару видно на двох тестах вище, але вони кажуть лише «так
+    /// вийшло». Тут питаємо навпростець: там, де текст уже готовий,
+    /// накривати не треба, а там, де вид під ресурс ще не заведено, треба.
+    @Test("шар потрібен рівно там, де текст ще не готовий")
+    func backdropIsNeededOnlyWhenTextIsNotReady() async throws {
+        let (host, _) = try await makeReader()
+        try await waitUntil("viewport заповнився") { host.currentViewport != nil }
+
+        let here = try #require(host.navigator.currentLocation)
+        #expect(
+            !host.needsBackdrop(goingTo: here),
+            "сторінку, яка вже на екрані, накривати нема від чого"
+        )
+
+        let far = try #require(await host.navigator.publication.locate(progression: 0.9))
+        try #require(far.href != here.href, "0,9 книги лежить у тому самому ресурсі")
+        #expect(
+            host.needsBackdrop(goingTo: far),
+            "незавантажений ресурс лишили без шару — буде спалах білого"
+        )
+    }
 }
 
 private final class BundleToken {}
