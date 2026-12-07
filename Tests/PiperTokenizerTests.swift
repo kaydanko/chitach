@@ -60,7 +60,35 @@ struct PiperTokenizerTests {
     @Test("Акут після «ї» лишається окремим токеном")
     func acuteAfterPrecomposedLetter() {
         // NFC не склеює «ї» з акутом — такої готової літери в Unicode немає.
-        #expect(PiperTokenizer.tokens(for: "ї́хав") == [1, 0, 24, 0, 45, 0, 37, 0, 12, 0, 14, 0, 2])
+        // «ї» при цьому вже розписана як «й» + «і», і акут сідає на «і».
+        #expect(PiperTokenizer.normalized("ї́хав") == "йі́хав")
+        #expect(
+            PiperTokenizer.tokens(for: "ї́хав")
+                == [1, 0, 25, 0, 23, 0, 45, 0, 37, 0, 12, 0, 14, 0, 2]
+        )
+    }
+
+    @Test("«ї» йде в модель як «йі»")
+    func yiIsSpelledOut() {
+        // Модель знає символ «ї» (номер 24), але тривалості йому майже не
+        // дає: у «хто їсть сиру» на місці «ї» виходило 190 мс тиші, а «сть»
+        // після неї злипалося в «сць». Написана двома літерами, та сама «ї»
+        // звучить. Умов немає: після приголосної «ї» в українській не
+        // стоїть, тож усюди, де вона є, це /ji/.
+        #expect(PiperTokenizer.normalized("їсть") == "йість")
+        #expect(PiperTokenizer.normalized("її") == "йійі")
+        #expect(PiperTokenizer.normalized("Україна") == "украйіна")
+        #expect(PiperTokenizer.normalized("з'їсти") == "з'йісти")
+        // Символу 24 у номерах більше не буває — ні в якому тексті.
+        #expect(!PiperTokenizer.tokens(for: "Її країна").contains(24))
+    }
+
+    @Test("«ї» в NFD теж стає «йі»")
+    func yiFromDecomposedForm() {
+        // В EPUB трапляється NFD, де «ї» це «і» + U+0308. До зміни порядку
+        // (регістр → NFC → зведення) правило про «ї» такої «ї» не бачило.
+        #expect(PiperTokenizer.normalized("\u{0456}\u{0308}сть") == "йість")
+        #expect(PiperTokenizer.normalized("\u{0456}\u{0308}") == PiperTokenizer.normalized("ї"))
     }
 
     @Test("Між кожною парою символів стоїть PAD")
@@ -79,7 +107,10 @@ struct PiperTokenizerTests {
 
     @Test("Три види апострофа зводяться до одного")
     func apostrophes() {
-        let expected: [Int64] = [1, 0, 21, 0, 5, 0, 24, 0, 33, 0, 34, 0, 22, 0, 2]
+        // ^ _ з _ ' _ й _ і _ с _ т _ и _ $ — «ї» після апострофа це теж /ji/.
+        let expected: [Int64] = [
+            1, 0, 21, 0, 5, 0, 25, 0, 23, 0, 33, 0, 34, 0, 22, 0, 2,
+        ]
         for variant in ["з'їсти", "з’їсти", "зʼїсти", "з`їсти"] {
             #expect(PiperTokenizer.tokens(for: variant) == expected, "варіант \(variant)")
         }
@@ -88,7 +119,7 @@ struct PiperTokenizerTests {
     @Test("Лапки зникають, дужки стають комами")
     func quotesAndBrackets() {
         #expect(PiperTokenizer.normalized("«Інтермеццо»") == "інтермеццо")
-        #expect(PiperTokenizer.normalized("Київ (столиця)") == "київ ,столиця,")
+        #expect(PiperTokenizer.normalized("Київ (столиця)") == "кийів ,столиця,")
     }
 
     @Test("Три точки — одна точка, кілька пробілів — один")
