@@ -193,6 +193,11 @@ struct PiperTokenizerTests {
         #expect(PiperTokenizer.marked("а", using: lookup) == "а")
         #expect(PiperTokenizer.marked("хто", using: lookup) == "хто")
         #expect(PiperTokenizer.marked("їсти", using: lookup) == "їсти")
+        // Слово, яке вже несе акут, не отримує другого. Пастка справжня:
+        // межа слова, яка не знає про U+0301, ріже «ї́хній» на «ї» й
+        // «хній», і перша половина підпадає під правило.
+        #expect(PiperTokenizer.marked("ї\u{0301}хній", using: lookup) == "ї\u{0301}хній")
+        #expect(PiperTokenizer.tokens(for: "ї\u{0301}хній", using: lookup).count { $0 == 45 } == 1)
         // Разом зі зведенням виходить «йі́сть»: й _ і _ ◌́ _ с _ т _ ь.
         #expect(
             PiperTokenizer.tokens(for: "їсть", using: lookup)
