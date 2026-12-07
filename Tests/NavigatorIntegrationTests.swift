@@ -508,6 +508,108 @@ struct NavigatorIntegrationTests {
             "незавантажений ресурс лишили без шару — буде спалах білого"
         )
     }
+
+    /// Зсув поточної сторінки в документі, у пікселях, уже влежаний.
+    ///
+    /// Чекати треба, і це виміряно: `window.scrollX` одразу після
+    /// `scrollTo` ще віддає старе значення — WKWebView віддає прокрутку
+    /// власному `UIScrollView`, і та доїжджає пізніше. Без очікування проба
+    /// падала й на справному коді, бо міряла гонку, а не сторінку.
+    private func pageOffset(_ navigator: EPUBNavigatorViewController) async throws -> Double {
+        func read() async throws -> Double {
+            let result = await navigator.evaluateJavaScript("window.scrollX")
+            return try #require(try result.get() as? Double, "вебвʼю не віддав зсув сторінки")
+        }
+
+        var previous = try await read()
+        for _ in 0 ..< 20 {
+            try await Task.sleep(for: .milliseconds(30))
+            let current = try await read()
+            if current == previous { return current }
+            previous = current
+        }
+        return previous
+    }
+
+    /// Речення книги в тому вигляді, в якому їх веде голос.
+    ///
+    /// Беремо сегменти вмісту: саме їхні локатори `PublicationSpeechSynthesizer`
+    /// і кладе в `Utterance`, і саме вони несуть `text.highlight`, за яким
+    /// Readium знаходить речення в DOM.
+    ///
+    /// `from` обов'язкове, і не випадково. Перший ресурс цієї книги —
+    /// титулка на одну сторінку, і проба на ній нічого не міряє: усі речення
+    /// на одному зсуві, гортати нема куди. Потрібен довгий розділ.
+    private func spokenLocators(
+        of publication: Publication,
+        from start: Locator,
+        limit: Int
+    ) async throws -> [Locator] {
+        let content = try #require(publication.content(from: start), "у публікації немає вмісту")
+        var found: [Locator] = []
+        for element in await content.elements() {
+            guard let text = element as? TextContentElement else { continue }
+            for segment in text.segments where segment.locator.text.highlight != nil {
+                found.append(segment.locator)
+                if found.count == limit { return found }
+            }
+        }
+        return found
+    }
+
+    /// Вада, яку бачив читач: читання переходило на наступну сторінку, а на
+    /// екрані лишалася попередня.
+    ///
+    /// Міряємо розбіжність, а не «чи змінився viewport»: так хибний перехід
+    /// не зійде за правильний. Ведемо сторінку за реченням, як це робить
+    /// голос, тоді просимо навігатор піти туди **беззастережно**. У
+    /// посторінковому режимі перехід стає на межу колонки, тож якщо другий
+    /// виклик зсунув сторінку, то після першого читач дивився не на те
+    /// речення, яке звучало.
+    ///
+    /// Перевірка «речення лягли більш ніж на дві сторінки» тут не
+    /// формальність: без неї проба проходила й зі вадою, бо всі сорок речень
+    /// падали на один зсув — титулка цієї книги на сторінку й не гортається.
+    @Test("голос не лишає читача на попередній сторінці")
+    func speechFollowingNeverLagsBehind() async throws {
+        let (host, window) = try await makeReader()
+        defer { window.isHidden = true }
+        let navigator = host.navigator
+
+        let chapter = try #require(await navigator.publication.locate(progression: 0.5))
+        let sentences = try await spokenLocators(
+            of: navigator.publication,
+            from: chapter,
+            limit: 40
+        )
+        try #require(sentences.count > 20, "речень для проби замало: \(sentences.count)")
+
+        var lagged: [String] = []
+        var pages: Set<Double> = []
+        for sentence in sentences {
+            await host.followSpeech(to: sentence)
+            let followed = try await pageOffset(navigator)
+
+            _ = await navigator.go(to: sentence, options: NavigatorGoOptions(animated: false))
+            let forced = try await pageOffset(navigator)
+            pages.insert(forced)
+
+            if abs(followed - forced) > 1 {
+                lagged.append(
+                    "«\(sentence.text.highlight?.prefix(24) ?? "")»: \(followed) замість \(forced)"
+                )
+            }
+        }
+
+        try #require(
+            pages.count > 2,
+            "проба нічого не міряє: усі речення на одній сторінці (\(pages))"
+        )
+        #expect(
+            lagged.isEmpty,
+            "голос лишив читача не на тій сторінці \(lagged.count) разів із \(sentences.count): \(lagged.prefix(3).joined(separator: "; "))"
+        )
+    }
 }
 
 private final class BundleToken {}
