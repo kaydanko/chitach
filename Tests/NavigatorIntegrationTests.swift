@@ -343,6 +343,27 @@ struct NavigatorIntegrationTests {
         }
         #expect(!host.isLoadingCoverVisible)
     }
+
+    /// Та сама пастка, але штатним шляхом: перемотування на місце, де вже
+    /// стоїмо.
+    ///
+    /// Саме так це й виглядало в руках: смугу потягнули, відпустили на тій
+    /// самій сторінці — і замість тексту чорний екран, бо навігаторові
+    /// нічого не змінилося й події про новий viewport він не дав.
+    @Test("перемотування на ту саму сторінку не лишає шару")
+    func scrubToTheSamePlaceLeavesNoCover() async throws {
+        let (host, _) = try await makeReader()
+        try await waitUntil("viewport заповнився") { host.currentViewport != nil }
+
+        let here = try #require(host.navigator.currentLocation?.locations.totalProgression)
+        host.scrub(to: here)
+        await host.finishScrubbing()
+
+        try await waitUntil("шар прибрано після перемотування", timeout: .seconds(2)) {
+            !host.isLoadingCoverVisible
+        }
+        #expect(!host.isLoadingCoverVisible)
+    }
 }
 
 private final class BundleToken {}
