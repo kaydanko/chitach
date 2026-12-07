@@ -74,3 +74,15 @@ Windows/src-tauri/gen/
 # Збірки для поширення: у репозиторії їм не місце, вони в релізах.
 Android/dist/
 Windows/dist/
+
+# Розпаковує Scripts/unpack-stress-dictionary.py із .xz поряд.
+Sources/Resources/uk-stress.bin
+__pycache__/
+
+# ONNX Runtime для нейронного голосу: 39 МБ чужого коду на платформу.
+# Приносить Scripts/fetch-onnxruntime.sh і звіряє SHA-256.
+Vendor/onnxruntime/
+
+# Модель нейронного голосу, 77 МБ: сюди кладуть файл або посилання на нього.
+# Без неї наскрізний тест рушія просто не вмикається (PiperRendererTests).
+Vendor/piper/

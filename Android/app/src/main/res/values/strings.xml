@@ -55,4 +55,47 @@
     <string name="support">Підтримати проєкт</string>
     <string name="language_uk">Українська</string>
     <string name="language_en">English</string>
+
+    <!-- Читання вголос -->
+    <string name="speech_title">Читання вголос</string>
+    <string name="read_aloud">Читати вголос</string>
+    <string name="speech_settings">Голос і швидкість</string>
+    <string name="speech_pause">Пауза</string>
+    <string name="speech_resume">Читати далі</string>
+    <string name="speech_previous">Попереднє речення</string>
+    <string name="speech_next">Наступне речення</string>
+    <string name="speech_stop">Спинити читання</string>
+    <string name="read_from_here">Читати звідси</string>
+    <string name="copy_selection">Копіювати</string>
+    <string name="share_selection">Поділитися</string>
+
+    <string name="voice">Голос</string>
+    <string name="voice_system">Системний</string>
+    <string name="voice_numbered">Голос %1$d</string>
+    <string name="voice_female">жіночий</string>
+    <string name="voice_male">чоловічий</string>
+    <string name="voice_quality_high">висока якість</string>
+    <string name="voice_quality_low">низька якість</string>
+    <string name="voice_unnamed_note">Android не каже ні імені голосу, ні статі. Тому вони тут просто пронумеровані — натисніть, і голос скаже пару слів.</string>
+    <string name="voice_missing">Голосу для цієї книги в системі немає.</string>
+    <string name="voice_missing_note">Голосові дані завантажуються окремо. Кнопка нижче відкриває те саме місце в налаштуваннях системи.</string>
+    <string name="voice_install">Завантажити голос</string>
+
+    <string name="speed">Швидкість</string>
+    <string name="speed_normal">Звичайна</string>
+    <string name="speed_value">×%1$s</string>
+
+    <string name="sleep_timer">Таймер сну</string>
+    <string name="sleep_never">Не спиняти</string>
+    <string name="sleep_after">Через %1$d хв</string>
+    <string name="sleep_note">За замовчуванням книга читається до кінця: якщо ви заснули під голос, це ваше рішення, а не помилка.</string>
+    <string name="sleep_timer_on">Таймер сну ввімкнено</string>
+
+    <string name="speech_background">Заблокований екран</string>
+    <string name="speech_background_note">Вимкнено — читання стає на паузу, коли екран блокують або застосунок згортають.</string>
+
+    <string name="how_to_start">Як почати</string>
+    <string name="how_to_start_note">Довге натискання по тексту відкриває меню з «Читати звідси» — і книга читається з того абзацу.</string>
+
+    <string name="speech_failed">Читання вголос не запустилося</string>
 </resources>

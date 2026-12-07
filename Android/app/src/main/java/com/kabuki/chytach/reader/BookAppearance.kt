@@ -56,6 +56,30 @@ object BookAppearance {
     /** Тло, яке видно до першого кадру й у щілинах. */
     const val VOID: Int = 0x0A0A0A
 
+    /**
+     * Підсвічування речення, яке зараз звучить.
+     *
+     * Рахується від кольору тла, а не задається окремо: тло міняє людина, і
+     * фіксований колір на нічній темі світився б ліхтарем, а на пісочній
+     * зникав. Беремо тло й зсуваємо яскравість у протилежний від тексту бік —
+     * підсвітка лишається видимою на будь-якій темі й не сварить з нею.
+     *
+     * Прозорість, а не суцільний колір: під підсвіткою має читатися текст.
+     * Числа ті самі, що у Swift-версії.
+     */
+    fun speechHighlightColor(): Int {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(argb(paperColor), hsv)
+
+        // Темне тло — підсвічуємо світлішим, світле — темнішим.
+        val brightness = if (hsv[2] < 0.5f) min(hsv[2] + 0.28f, 1f) else max(hsv[2] - 0.22f, 0f)
+
+        return android.graphics.Color.HSVToColor(
+            (0.45f * 255).toInt(),
+            floatArrayOf(hsv[0], min(hsv[1] + 0.08f, 1f), brightness),
+        )
+    }
+
     // MARK: — Кегль
 
     const val MINIMUM_FONT_SIZE: Double = 1.0

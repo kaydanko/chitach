@@ -11,6 +11,19 @@
 source "${0:A:h}/env.sh"
 cd "$ROOT"
 
+# Рушій нейронного голосу має бути з офіційних байтів, і крапка.
+#
+# Образ іде людям, а чужі 39 МБ усередині застосунку це рівно той шматок,
+# який ніхто з них перевірити не може. Напис лишає `fetch-onnxruntime.sh`;
+# відсутній або «mirror» означає, що звірки не було.
+ORT_STAMP="$ROOT/Vendor/onnxruntime/.version"
+if [[ ! -f "$ORT_STAMP" || "$(cat "$ORT_STAMP")" != *" official" ]]; then
+  echo "error: ONNX Runtime у Vendor/ не звірений з офіційним релізом." >&2
+  echo "       Образ для людей із такими байтами не збирається." >&2
+  echo "       Див. Scripts/fetch-onnxruntime.sh." >&2
+  exit 1
+fi
+
 VERSION="${1:-$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Sources/Info.plist 2>/dev/null || echo 0.1.0)}"
 STAGE="$(mktemp -d)"
 DMG="$ROOT/dist/Chytach-$VERSION.dmg"

@@ -11,6 +11,56 @@
         }
       }
     },
+    "%@ — жіночий": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — female"
+          }
+        }
+      }
+    },
+    "%@ — чоловічий": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — male"
+          }
+        }
+      }
+    },
+    "%@, без наголосу": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, no stress"
+          }
+        }
+      }
+    },
+    "%@, ваш наголос": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, your stress"
+          }
+        }
+      }
+    },
+    "%@, наголос зі словника": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, stress from the dictionary"
+          }
+        }
+      }
+    },
     "%lld ₴": {
       "shouldTranslate": false
     },
@@ -26,6 +76,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chytach is made by one person in their spare time. No ads, no subscriptions, no data collection. If the app has been useful to you, you can buy the developer a coffee. Donations go toward time for new features."
+          }
+        }
+      }
+    },
+    "«%@» не голосна. Наголос стоїть на голосній.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» is not a vowel. Stress goes on a vowel."
+          }
+        }
+      }
+    },
+    "«%@» у слові бути не може.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» cannot appear in a word."
           }
         }
       }
@@ -160,6 +230,26 @@
         }
       }
     },
+    "В українському слові наголос один.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Ukrainian word has exactly one stress."
+          }
+        }
+      }
+    },
+    "Ваші наголоси": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your stresses"
+          }
+        }
+      }
+    },
     "Вилучити": {
       "localizations": {
         "en": {
@@ -186,6 +276,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove from Library"
+          }
+        }
+      }
+    },
+    "Вимкнено — читання стає на паузу, коли вікно згортають або екран блокують.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When off, reading pauses as soon as the window is minimised or the screen locks."
+          }
+        }
+      }
+    },
+    "Виправити наголос…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix a stress…"
           }
         }
       }
@@ -226,6 +336,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Narrower gap"
+          }
+        }
+      }
+    },
+    "Відкрийте «Налаштування» → «Доступність» → «Вимовний контент» → «Голоси» і завантажте голос для мови книги.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings → Accessibility → Spoken Content → Voices and download a voice for the book’s language."
+          }
+        }
+      }
+    },
+    "Відкрийте «Системні налаштування» → «Доступність» → «Вимовний контент» → «Системний голос» → «Керування голосами» і завантажте голос для мови книги.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open System Settings → Accessibility → Spoken Content → System Voice → Manage Voices and download a voice for the book’s language."
           }
         }
       }
@@ -280,6 +410,46 @@
         }
       }
     },
+    "Голос": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice"
+          }
+        }
+      }
+    },
+    "Голос і швидкість": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice and speed"
+          }
+        }
+      }
+    },
+    "Голос і швидкість…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice and Speed…"
+          }
+        }
+      }
+    },
+    "Голосу для цієї книги в системі немає.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The system has no voice for this book."
+          }
+        }
+      }
+    },
     "Готово": {
       "localizations": {
         "en": {
@@ -306,6 +476,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add Book…"
+          }
+        }
+      }
+    },
+    "За замовчуванням книга читається до кінця: якщо ви заснули під голос, це ваше рішення, а не помилка.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By default the book is read to the end: if you fell asleep listening, that was your call, not a bug."
+          }
+        }
+      }
+    },
+    "За мовою книги": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By book language"
           }
         }
       }
@@ -356,6 +546,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Close Book"
+          }
+        }
+      }
+    },
+    "Зберегти": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        }
+      }
+    },
+    "Звичайна": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normal"
+          }
+        }
+      }
+    },
+    "Згорнуте вікно": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimised window"
           }
         }
       }
@@ -470,6 +690,16 @@
         }
       }
     },
+    "Меню «Читання» має все те саме зі скороченнями. Пробіл пускає й спиняє читання. Alt і клік по тексту починає читати з того абзацу; те саме робить «Читати звідси» в меню виділення під правим кліком.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Reading menu has all of this with shortcuts. Space starts and stops reading. Option-click the text to read from that paragraph; so does “Read from here” in the selection menu under a right click."
+          }
+        }
+      }
+    },
     "На початок книги": {
       "localizations": {
         "en": {
@@ -480,12 +710,72 @@
         }
       }
     },
+    "Наберіть слово.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type a word."
+          }
+        }
+      }
+    },
+    "Наголос на %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stress on %@"
+          }
+        }
+      }
+    },
+    "Наголос не той": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wrong stress"
+          }
+        }
+      }
+    },
+    "Наголоси": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stress"
+          }
+        }
+      }
+    },
+    "Наголоси голос бере зі словника на 2,8 млн форм. Там, де наголос залежить від речення («но́ги» чи «ноги́»), він читає частіший варіант і часом помиляється. Тут ви кажете, як звучать саме ваші слова.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The voice takes stress from a dictionary of 2.8 million word forms. Where the sentence decides the stress («но́ги» or «ноги́»), it reads the more common variant and sometimes gets it wrong. Here you say how your own words sound."
+          }
+        }
+      }
+    },
     "Наступна сторінка": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Next Page"
+          }
+        }
+      }
+    },
+    "Наступне речення": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next sentence"
           }
         }
       }
@@ -560,6 +850,16 @@
         }
       }
     },
+    "Не спиняти": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never"
+          }
+        }
+      }
+    },
     "Немає доступу до файлу %@.": {
       "localizations": {
         "en": {
@@ -626,6 +926,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Appearance…"
+          }
+        }
+      }
+    },
+    "Пауза": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause"
           }
         }
       }
@@ -721,12 +1031,42 @@
         }
       }
     },
+    "Попереднє речення": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous sentence"
+          }
+        }
+      }
+    },
+    "Поставте велику літеру на голосній, яка під наголосом: фІксити.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put a capital letter on the stressed vowel: фІксити. The word itself must be Ukrainian."
+          }
+        }
+      }
+    },
     "Праве поле": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Right margin"
+          }
+        }
+      }
+    },
+    "Правка діє на цю форму слова: виправлений «ноги» не змінить «ногами».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A fix applies to this word form only: fixing «ноги» will not change «ногами»."
           }
         }
       }
@@ -767,6 +1107,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notes"
+          }
+        }
+      }
+    },
+    "Пробіл пускає й спиняє читання. Alt і клік по тексту починає читати з того абзацу; те саме робить «Читати звідси» в меню виділення.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space starts and stops reading. Alt-click on the text starts from that paragraph; so does “Read from here” in the selection menu."
           }
         }
       }
@@ -831,6 +1181,16 @@
         }
       }
     },
+    "Системний голос наголосів не чує зовсім. Щоб ваші правки звучали, виберіть нейронний голос у налаштуваннях читання.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The system voice cannot hear stress at all. To make your fixes audible, pick a neural voice in the read-aloud settings."
+          }
+        }
+      }
+    },
     "Скасувати": {
       "localizations": {
         "en": {
@@ -881,6 +1241,26 @@
         }
       }
     },
+    "Слово": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Word"
+          }
+        }
+      }
+    },
+    "Спинити читання": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop reading"
+          }
+        }
+      }
+    },
     "Сторінка %lld з %lld · %lld%%": {
       "localizations": {
         "en": {
@@ -911,6 +1291,26 @@
         }
       }
     },
+    "Таймер сну": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sleep timer"
+          }
+        }
+      }
+    },
+    "Таймер сну ввімкнено": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sleep timer is on"
+          }
+        }
+      }
+    },
     "Так буває у звичайному тексті й у книгах, де розділи не позначені.": {
       "localizations": {
         "en": {
@@ -927,6 +1327,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Also: ⌘ and the scroll wheel, or ⌘+ and ⌘−."
+          }
+        }
+      }
+    },
+    "Тицьніть слово, яке звучить не так.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the word that sounds wrong."
           }
         }
       }
@@ -957,6 +1367,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Go to End"
+          }
+        }
+      }
+    },
+    "У складеному слові наголос має кожна частина: абИ-абИ.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In a compound word every part takes a stress: абИ-абИ."
           }
         }
       }
@@ -1031,6 +1451,96 @@
         }
       }
     },
+    "Через %lld хв": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %lld min"
+          }
+        }
+      }
+    },
+    "Читання": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading"
+          }
+        }
+      }
+    },
+    "Читання вголос": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read aloud"
+          }
+        }
+      }
+    },
+    "Читати вголос": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read aloud"
+          }
+        }
+      }
+    },
+    "Читати вголос або пауза": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read Aloud or Pause"
+          }
+        }
+      }
+    },
+    "Читати далі": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep reading"
+          }
+        }
+      }
+    },
+    "Читати з виділеного": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read from Selection"
+          }
+        }
+      }
+    },
+    "Читати звідси": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read from here"
+          }
+        }
+      }
+    },
+    "Читатиметься": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Will be read as"
+          }
+        }
+      }
+    },
     "Читаємо": {
       "localizations": {
         "en": {
@@ -1047,6 +1557,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Black"
+          }
+        }
+      }
+    },
+    "Швидкість": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speed"
+          }
+        }
+      }
+    },
+    "Швидкість читання": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading speed"
           }
         }
       }
@@ -1077,6 +1607,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wider gap"
+          }
+        }
+      }
+    },
+    "Що читають зараз": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Being read now"
+          }
+        }
+      }
+    },
+    "Як почати": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to start"
           }
         }
       }
@@ -1138,6 +1688,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "here"
+          }
+        }
+      }
+    },
+    "фІксити": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "фІксити"
           }
         }
       }

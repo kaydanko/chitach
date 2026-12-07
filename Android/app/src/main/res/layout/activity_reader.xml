@@ -49,6 +49,12 @@
             android:layout_weight="1" />
 
         <ImageButton
+            android:id="@+id/tool_speech"
+            style="@style/ToolButton"
+            android:src="@drawable/ic_speech"
+            android:contentDescription="@string/speech_settings" />
+
+        <ImageButton
             android:id="@+id/tool_support"
             style="@style/ToolButton"
             android:src="@drawable/ic_support"
@@ -161,46 +167,135 @@
             android:visibility="gone" />
     </FrameLayout>
 
-    <!-- Підвал: стрибки на краї книги й повзунок поступу. -->
-    <LinearLayout
+    <!-- Підвал: стрибки на краї книги, плей і повзунок поступу; поверх них
+         під час читання лежить плеєр. -->
+    <FrameLayout
         android:id="@+id/footer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minHeight="44dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
         android:background="@color/footer"
         android:visibility="gone">
 
-        <ImageButton
-            android:id="@+id/jump_start"
-            style="@style/ToolButton"
-            android:src="@drawable/ic_jump_start"
-            android:contentDescription="@string/jump_start" />
-
-        <SeekBar
-            android:id="@+id/progress"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:id="@+id/footer_progress"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:max="1000" />
+            android:minHeight="44dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp">
 
-        <ImageButton
-            android:id="@+id/jump_end"
-            style="@style/ToolButton"
-            android:src="@drawable/ic_jump_end"
-            android:contentDescription="@string/jump_end" />
+            <ImageButton
+                android:id="@+id/jump_start"
+                style="@style/ToolButton"
+                android:src="@drawable/ic_jump_start"
+                android:contentDescription="@string/jump_start" />
 
-        <TextView
-            android:id="@+id/position_label"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minWidth="48dp"
-            android:gravity="end"
-            android:textColor="@color/on_void"
-            android:alpha="0.6"
-            android:textSize="12sp" />
-    </LinearLayout>
+            <!-- Плей живе в підвалі, а не в шапці, як на macOS: у шапці на
+                 телефоні вже сім кнопок, і восьма не влазить у 360 dp. -->
+            <ImageButton
+                android:id="@+id/speech_play"
+                style="@style/ToolButton"
+                android:src="@drawable/ic_speech_play"
+                android:contentDescription="@string/read_aloud" />
+
+            <SeekBar
+                android:id="@+id/progress"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="1000" />
+
+            <ImageButton
+                android:id="@+id/jump_end"
+                style="@style/ToolButton"
+                android:src="@drawable/ic_jump_end"
+                android:contentDescription="@string/jump_end" />
+
+            <TextView
+                android:id="@+id/position_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="48dp"
+                android:gravity="end"
+                android:textColor="@color/on_void"
+                android:alpha="0.6"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Плеєр лежить поверх поступу, а не замість нього: підміна рядка
+             змінила б висоту підвалу, і сторінка перебилася б наново просто
+             тому, що людина ввімкнула звук. -->
+        <LinearLayout
+            android:id="@+id/footer_player"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:background="@color/footer"
+            android:clickable="true"
+            android:visibility="gone">
+
+            <ImageButton
+                android:id="@+id/speech_previous"
+                style="@style/ToolButton"
+                android:src="@drawable/ic_speech_previous"
+                android:contentDescription="@string/speech_previous" />
+
+            <ImageButton
+                android:id="@+id/speech_pause"
+                style="@style/ToolButton"
+                android:src="@drawable/ic_speech_pause"
+                android:contentDescription="@string/speech_pause" />
+
+            <ImageButton
+                android:id="@+id/speech_next"
+                style="@style/ToolButton"
+                android:src="@drawable/ic_speech_next"
+                android:contentDescription="@string/speech_next" />
+
+            <ImageButton
+                android:id="@+id/speech_stop"
+                style="@style/ToolButton"
+                android:src="@drawable/ic_speech_stop"
+                android:contentDescription="@string/speech_stop" />
+
+            <!-- Речення, яке звучить: щоб було видно, де голос, коли
+                 сторінка вже пішла далі за очима. -->
+            <TextView
+                android:id="@+id/spoken_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="4dp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:textColor="@color/on_void"
+                android:alpha="0.55"
+                android:textSize="12sp" />
+
+            <ImageView
+                android:id="@+id/sleep_timer_mark"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginStart="6dp"
+                android:src="@drawable/ic_sleep_timer"
+                android:alpha="0.55"
+                android:tint="@color/on_void"
+                android:contentDescription="@string/sleep_timer_on"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/speech_speed_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:textColor="@color/on_void"
+                android:alpha="0.55"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </FrameLayout>
 </LinearLayout>

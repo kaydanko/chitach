@@ -49,6 +49,42 @@ enum BookAppearance {
     /// надмірний контраст.
     static var inkColor = defaultInk
 
+    /// Підсвічування речення, яке зараз звучить.
+    ///
+    /// Рахується від кольору тла, а не задається окремо: тло міняє людина, і
+    /// фіксований колір на нічній темі світився б ліхтарем, а на пісочній
+    /// зникав. Беремо тло й зсуваємо яскравість у протилежний від тексту бік
+    /// — підсвітка лишається видимою на будь-якій темі й не сварить з нею.
+    ///
+    /// Прозорість, а не суцільний колір: під підсвіткою має читатися текст.
+    static var speechHighlightColor: UIColor {
+        var hue: CGFloat = 0
+        var saturation: CGFloat = 0
+        var brightness: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard paperColor.getHue(
+            &hue,
+            saturation: &saturation,
+            brightness: &brightness,
+            alpha: &alpha
+        ) else {
+            return UIColor(white: 0.5, alpha: 0.3)
+        }
+
+        // Темне тло — підсвічуємо світлішим, світле — темнішим.
+        let isDarkPaper = brightness < 0.5
+        let shifted = isDarkPaper
+            ? min(brightness + 0.28, 1.0)
+            : max(brightness - 0.22, 0.0)
+
+        return UIColor(
+            hue: hue,
+            saturation: min(saturation + 0.08, 1.0),
+            brightness: shifted,
+            alpha: 0.45
+        )
+    }
+
     /// Кегль як множник. 1.0 — найменший, далі вгору.
     static var fontSize: Double = minimumFontSize
 
@@ -151,6 +187,15 @@ enum BookAppearance {
     static func navigatorConfiguration(twoColumns: Bool) -> EPUBNavigatorViewController.Configuration {
         EPUBNavigatorViewController.Configuration(
             preferences: preferences(twoColumns: twoColumns),
+            // «Читати звідси» поруч із копіюванням і перекладом: виділення —
+            // другий спосіб указати місце, звідки починати читати вголос
+            // (перший — alt+клік).
+            editingActions: EditingAction.defaultActions + [
+                EditingAction(
+                    title: String(localized: "Читати звідси", bundle: AppLanguage.bundle),
+                    action: ReaderHostViewController.readAloudFromSelectionAction
+                ),
+            ],
             // Нуль: поле тексту має доходити до самого верху області читання.
             // Будь-який відступ лишає смугу, яку малює не документ, а шар під
             // ним — саме вона роками читалася як білий дефект.

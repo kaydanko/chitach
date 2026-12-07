@@ -1,22 +1,32 @@
 package com.kabuki.chytach.reader
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.LayerDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.util.DisplayMetrics
+import android.view.ActionMode
+import android.view.Menu
+import android.view.MenuItem
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
 import androidx.core.view.ViewCompat
@@ -30,14 +40,23 @@ import com.kabuki.chytach.ChytachApplication
 import com.kabuki.chytach.R
 import com.kabuki.chytach.library.BookLibrary
 import com.kabuki.chytach.library.BookRecord
+import com.kabuki.chytach.speech.SpeechController
+import com.kabuki.chytach.speech.SpeechFailure
+import com.kabuki.chytach.speech.SpeechPreview
+import com.kabuki.chytach.speech.SpeechSettings
+import com.kabuki.chytach.speech.SpeechStartPoint
 import com.kabuki.chytach.support.DonationSheet
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import org.readium.navigator.media.tts.android.AndroidTtsEngine
 import org.readium.r2.navigator.epub.EpubNavigatorFactory
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
+import org.readium.r2.navigator.input.InputListener
 import org.readium.r2.navigator.util.DirectionalNavigationAdapter
 import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.positions
 import org.readium.r2.shared.util.toAbsoluteUrl
@@ -54,6 +73,24 @@ import org.readium.r2.shared.util.toAbsoluteUrl
 class ReaderActivity : AppCompatActivity() {
 
     private lateinit var library: BookLibrary
+    private lateinit var speechSettings: SpeechSettings
+
+    /**
+     * Читання вголос поточної книги. Живе стільки, скільки книга: нове
+     * відкриття закриває попередній сеанс.
+     */
+    private var speech: SpeechController? = null
+    private var speechObservers: Job? = null
+
+    /**
+     * Адаптер гортання тримаємо полем, а не створюємо на місці: під час
+     * читання вголос його знімають і вертають, а знімається лише той самий
+     * обʼєкт, який додали.
+     */
+    private var directionalNavigation: InputListener? = null
+
+    /** Місце, з якого почати читати, щойно дозволять повідомлення. */
+    private var pendingSpeechStart: Locator? = null
 
     private var navigator: EpubNavigatorFragment? = null
     private var publication: Publication? = null
@@ -78,6 +115,20 @@ class ReaderActivity : AppCompatActivity() {
             openBook(uri)
         }
 
+    /**
+     * Дозвіл на повідомлення.
+     *
+     * Потрібен не для звуку, а для віджета плеєра на заблокованому екрані:
+     * віджет — це повідомлення, і без дозволу його просто не видно. Тому
+     * відмова не спиняє читання — лише лишає без віджета.
+     */
+    private val requestNotifications =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            val start = pendingSpeechStart
+            pendingSpeechStart = null
+            speech?.start(start)
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Фабрику фрагментів треба підставити до `super.onCreate`: Android
         // відновлює фрагменти вже там, а наша книга відкривається
@@ -87,6 +138,7 @@ class ReaderActivity : AppCompatActivity() {
 
         library = BookLibrary(this)
         library.loadAppearance()
+        speechSettings = SpeechSettings(this)
 
         setContentView(R.layout.activity_reader)
         hideSystemBars()
@@ -118,8 +170,34 @@ class ReaderActivity : AppCompatActivity() {
         bookFromIntent(intent)?.let { openBook(it) }
     }
 
+    /**
+     * Згортання застосунку й блокування екрана дають ту саму подію, і це
+     * саме те, що треба: обидва випадки людина налаштовує одним перемикачем.
+     */
+    override fun onStop() {
+        super.onStop()
+        speech?.pauseInBackgroundIfNeeded()
+    }
+
+    /**
+     * Голос могли встановити, доки нас не було: саме туди веде кнопка в
+     * аркуші. Перепитуємо лише коли голосу не було — щоб не ходити до рушія
+     * на кожне повернення на екран.
+     */
+    override fun onResume() {
+        super.onResume()
+        val speech = speech ?: return
+        if (speech.hasVoiceForBook) return
+
+        lifecycleScope.launch {
+            speech.reloadVoices()
+            refreshSpeechChrome()
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        closeSpeech()
         publication?.close()
     }
 
@@ -154,6 +232,13 @@ class ReaderActivity : AppCompatActivity() {
             DonationSheet.show(this, hasOpenBook = publication != null)
         }
         findViewById<ImageButton>(R.id.tool_appearance).setOnClickListener { showAppearance() }
+        findViewById<ImageButton>(R.id.tool_speech).setOnClickListener { showSpeech() }
+
+        findViewById<ImageButton>(R.id.speech_play).setOnClickListener { toggleSpeech() }
+        findViewById<ImageButton>(R.id.speech_pause).setOnClickListener { toggleSpeech() }
+        findViewById<ImageButton>(R.id.speech_previous).setOnClickListener { speech?.previous() }
+        findViewById<ImageButton>(R.id.speech_next).setOnClickListener { speech?.next() }
+        findViewById<ImageButton>(R.id.speech_stop).setOnClickListener { speech?.stop() }
 
         findViewById<ImageButton>(R.id.jump_start).setOnClickListener { goToFraction(0.0) }
         findViewById<ImageButton>(R.id.jump_end).setOnClickListener { goToFraction(1.0) }
@@ -193,6 +278,289 @@ class ReaderActivity : AppCompatActivity() {
         }.show()
     }
 
+    // MARK: — Читання вголос
+
+    private fun showSpeech() {
+        val speech = speech ?: return
+
+        // Рушій проби живе рівно стільки, скільки вікно: тримати його далі
+        // означало б тримати зайнятим звук заради кнопки, якої вже немає.
+        val preview = SpeechPreview(this, speech.resolvedLanguage)
+
+        val dialog = Sheets.speech(
+            activity = this,
+            settings = speechSettings,
+            voices = speech.voices,
+            hasVoiceForBook = speech.hasVoiceForBook,
+            onVoiceChanged = { speech.applySettings() },
+            onPreviewVoice = { voice ->
+                // Поки книга звучить, проба тільки перебивала б її — а
+                // новий голос і так чути з наступного речення.
+                if (speech.playback.value != SpeechController.Playback.Playing) {
+                    preview.play(voice)
+                }
+            },
+            onSpeedChanged = {
+                speech.applySettings()
+                refreshSpeechChrome()
+            },
+            onInstallVoice = { AndroidTtsEngine.requestInstallVoice(this) },
+        )
+        dialog.setOnDismissListener { preview.close() }
+        dialog.show()
+    }
+
+    /** Кнопка плей у підвалі й у смужці плеєра — одна й та сама дія. */
+    private fun toggleSpeech() {
+        val speech = speech ?: return
+        if (speech.playback.value == SpeechController.Playback.Stopped) {
+            startSpeech(from = null)
+        } else {
+            speech.pauseOrResume()
+        }
+    }
+
+    /**
+     * Пускає читання, спершу спитавши про повідомлення.
+     *
+     * Питаємо саме тут, а не на старті застосунку: дозвіл потрібен лише
+     * тому, хто справді слухає книжки, і просити його в того, хто читає
+     * очима, нема за що.
+     */
+    private fun startSpeech(from: Locator?) {
+        val speech = speech ?: return
+
+        if (needsNotificationPermission()) {
+            pendingSpeechStart = from
+            requestNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        speech.start(from)
+    }
+
+    private fun needsNotificationPermission(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+
+    /** Створює сеанс читання для щойно відкритої книги. */
+    private fun openSpeech(publication: Publication, fragment: EpubNavigatorFragment) {
+        closeSpeech()
+
+        val adapter = directionalNavigation ?: return
+        val controller = SpeechController(
+            application = application,
+            publication = publication,
+            fragment = fragment,
+            settings = speechSettings,
+            directionalNavigation = adapter,
+            scope = lifecycleScope,
+            onFailure = ::reportSpeechFailure,
+        )
+        speech = controller
+
+        speechObservers = lifecycleScope.launch {
+            controller.prepare()
+            refreshSpeechChrome()
+
+            controller.playback
+                .onEach { refreshSpeechChrome() }
+                .launchIn(this)
+            controller.spokenText
+                .onEach { findViewById<TextView>(R.id.spoken_text).text = it.orEmpty() }
+                .launchIn(this)
+            controller.isSleepTimerRunning
+                .onEach {
+                    findViewById<ImageView>(R.id.sleep_timer_mark).visibility =
+                        if (it) View.VISIBLE else View.GONE
+                }
+                .launchIn(this)
+        }
+    }
+
+    private fun closeSpeech() {
+        speechObservers?.cancel()
+        speechObservers = null
+        speech?.close()
+        speech = null
+        pendingSpeechStart = null
+    }
+
+    /**
+     * Стан кнопок читання.
+     *
+     * Дві різні відмови — дві різні поведінки. Книга, з якої не дістати
+     * тексту, читатися вголос не буде ніколи: кнопок просто немає. Книга,
+     * якій бракує голосу, читатиметься, щойно його поставлять: кнопка на
+     * місці, але згашена, і аркуш поряд каже, чого бракує. Згашена кнопка
+     * пояснює, зникла — ні.
+     */
+    private fun refreshSpeechChrome() {
+        val speech = speech
+        val playing = speech?.playback?.value ?: SpeechController.Playback.Stopped
+
+        findViewById<ImageButton>(R.id.tool_speech).visibility =
+            if (speech?.canSpeak == true) View.VISIBLE else View.GONE
+
+        findViewById<ImageButton>(R.id.speech_play).apply {
+            visibility = if (speech?.canSpeak == true) View.VISIBLE else View.GONE
+            isEnabled = speech?.hasVoiceForBook == true
+            alpha = if (isEnabled) 1f else 0.26f
+            setImageResource(
+                if (playing == SpeechController.Playback.Playing) R.drawable.ic_speech_pause
+                else R.drawable.ic_speech_play
+            )
+            contentDescription = getString(
+                if (playing == SpeechController.Playback.Playing) R.string.speech_pause
+                else R.string.read_aloud
+            )
+        }
+
+        val speaking = playing != SpeechController.Playback.Stopped
+        findViewById<View>(R.id.footer_player).visibility =
+            if (speaking) View.VISIBLE else View.GONE
+
+        // Під плеєром смужка лишається на місці — саме щоб підвал не
+        // стрибав, — але `INVISIBLE`, а не просто перекрита: інакше
+        // озвучення екрана й перехід клавішами й далі ходили б по
+        // кнопках, яких людина не бачить.
+        findViewById<View>(R.id.footer_progress).visibility =
+            if (speaking) View.INVISIBLE else View.VISIBLE
+
+        findViewById<ImageButton>(R.id.speech_pause).apply {
+            setImageResource(
+                if (playing == SpeechController.Playback.Playing) R.drawable.ic_speech_pause
+                else R.drawable.ic_speech_play
+            )
+            contentDescription = getString(
+                if (playing == SpeechController.Playback.Playing) R.string.speech_pause
+                else R.string.speech_resume
+            )
+        }
+
+        findViewById<TextView>(R.id.speech_speed_label).text = getString(
+            R.string.speed_value,
+            String.format(java.util.Locale.getDefault(), "%.1f", speechSettings.speed),
+        )
+    }
+
+    /**
+     * Чому не вийшло — словами, і одразу з виходом.
+     *
+     * Головний випадок на Android — голосові дані не встановлені. Там є що
+     * зробити, і діалог веде саме туди; решта лишається повідомленням.
+     */
+    private fun reportSpeechFailure(failure: SpeechFailure) {
+        when (failure) {
+            is SpeechFailure.MissingVoiceData ->
+                AlertDialog.Builder(this)
+                    .setMessage(
+                        getString(R.string.voice_missing) + "\n\n" +
+                            getString(R.string.voice_missing_note)
+                    )
+                    .setPositiveButton(R.string.voice_install) { _, _ ->
+                        AndroidTtsEngine.requestInstallVoice(this)
+                    }
+                    .setNegativeButton(R.string.donate_not_now, null)
+                    .show()
+
+            else ->
+                Toast.makeText(this, R.string.speech_failed, Toast.LENGTH_LONG).show()
+        }
+        refreshSpeechChrome()
+    }
+
+    // MARK: — Меню виділення
+
+    private var selectionText: String? = null
+    private var selectionLocator: Locator? = null
+
+    /**
+     * Меню, яке зʼявляється на довге натискання по тексту.
+     *
+     * Readium не вміє додати пункт до стандартного меню: свій
+     * `ActionMode.Callback` він підставляє **замість** системного, а не
+     * поряд. Тому копіювання й ділення тут наші власні — інакше, додавши
+     * «Читати звідси», ми б забрали в людини «Копіювати».
+     *
+     * Виділення читаємо одразу, щойно меню зʼявилося, і запамʼятовуємо:
+     * Readium знімає фокус із вебвʼю перед тим, як передати натискання нам, і
+     * на момент обробки виділення вже може не бути.
+     */
+    private val selectionActions = object : ActionMode.Callback {
+        override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+            menu.add(Menu.NONE, MENU_COPY, 1, R.string.copy_selection)
+            menu.add(Menu.NONE, MENU_SHARE, 2, R.string.share_selection)
+            if (speech?.canSpeak == true) {
+                menu.add(Menu.NONE, MENU_READ_FROM_HERE, 3, R.string.read_from_here)
+            }
+            captureSelection()
+            return true
+        }
+
+        override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
+            // Виділення могли розтягнути ручками — перечитуємо.
+            captureSelection()
+            return false
+        }
+
+        override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+            when (item.itemId) {
+                MENU_COPY -> copySelection()
+                MENU_SHARE -> shareSelection()
+                MENU_READ_FROM_HERE -> startSpeech(from = selectionLocator)
+                else -> return false
+            }
+            mode.finish()
+            return true
+        }
+
+        /**
+         * Меню зникло — має зникнути й виділення.
+         *
+         * Readium цього не робить сам: системне меню ми замінили своїм, а
+         * разом із ним пішло й прибирання за ним. Синя пляма, яка лишається
+         * в тексті після «Копіювати», виглядає як щось недороблене, а під
+         * час читання вголос ще й сперечається з підсвічуванням голосу.
+         */
+        override fun onDestroyActionMode(mode: ActionMode) {
+            navigator?.clearSelection()
+        }
+    }
+
+    private fun captureSelection() {
+        val fragment = navigator ?: return
+        lifecycleScope.launch {
+            selectionText = fragment.currentSelection()?.locator?.text?.highlight
+            selectionLocator = SpeechStartPoint.locatorAtSelection(
+                base = fragment.currentLocator.value,
+                evaluate = { fragment.evaluateJavascript(it) },
+            )
+        }
+    }
+
+    private fun copySelection() {
+        val text = selectionText ?: return
+        val clipboard = getSystemService(ClipboardManager::class.java) ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText(publication?.metadata?.title, text))
+
+        // З Android 13 система сама показує, що скопійовано, і друга
+        // підказка поряд виглядала б як помилка.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            Toast.makeText(this, R.string.donate_copied, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun shareSelection() {
+        val text = selectionText ?: return
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+            publication?.metadata?.title?.let { putExtra(Intent.EXTRA_SUBJECT, it) }
+        }
+        startActivity(Intent.createChooser(intent, getString(R.string.share_selection)))
+    }
+
     private fun showContents() {
         val toc = publication?.tableOfContents ?: emptyList()
         Sheets.contents(
@@ -215,9 +583,11 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     private fun closeBook() {
+        closeSpeech()
         publication?.close()
         publication = null
         navigator = null
+        directionalNavigation = null
         currentBook = null
         positions = emptyList()
 
@@ -279,6 +649,7 @@ class ReaderActivity : AppCompatActivity() {
             val app = application as ChytachApplication
             app.bookOpener.open(book)
                 .onSuccess { opened ->
+                    closeSpeech()
                     publication?.close()
                     publication = opened
                     currentBook = book
@@ -308,6 +679,11 @@ class ReaderActivity : AppCompatActivity() {
                 initialPreferences = BookAppearance.preferences(twoColumns),
                 configuration = EpubNavigatorFragment.Configuration {
                     readiumCssRsProperties = BookAppearance.rsProperties(twoColumns)
+                    // Меню виділення — наше: іншого способу додати в нього
+                    // «Читати звідси» Readium не дає, а стандартне меню воно
+                    // при цьому прибирає цілком. Тому копіювання й ділення
+                    // робимо самі — див. `selectionActions`.
+                    selectionActionModeCallback = selectionActions
                     // Нуль: поле тексту має доходити до самого верху. Будь-який
                     // відступ ззовні лишає смугу, яку малює не документ, а шар
                     // під ним — саме вона на iOS роками читалася як дефект.
@@ -327,7 +703,11 @@ class ReaderActivity : AppCompatActivity() {
         // Гортання дотиком біля краю та клавішами — окремий адаптер, не
         // вбудована поведінка навігатора. Без нього сторінка не
         // перегортається взагалі: ні дотиком, ні стрілками.
-        fragment.addInputListener(DirectionalNavigationAdapter(fragment))
+        val adapter = DirectionalNavigationAdapter(fragment)
+        directionalNavigation = adapter
+        fragment.addInputListener(adapter)
+
+        openSpeech(publication, fragment)
 
         // Стиль доводиться вставляти після кожного завантаження ресурсу:
         // навігатор тримає окремий webview на кожен файл книги, і новий
@@ -496,5 +876,9 @@ class ReaderActivity : AppCompatActivity() {
 
     private companion object {
         const val NAVIGATOR_TAG = "navigator"
+
+        const val MENU_COPY = 1
+        const val MENU_SHARE = 2
+        const val MENU_READ_FROM_HERE = 3
     }
 }

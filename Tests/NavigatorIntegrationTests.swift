@@ -73,7 +73,8 @@ struct NavigatorIntegrationTests {
         let host = ReaderHostViewController(
             navigator: navigator,
             bookURL: bookURL,
-            startsTwoColumns: false
+            startsTwoColumns: false,
+            speechSettings: SpeechSettings()
         )
 
         beforeShow(host)
@@ -359,6 +360,153 @@ struct NavigatorIntegrationTests {
                 target.url().removingQuery().removingFragment().lastPathSegment ?? "\u{0}"
             ) ?? false
         }
+    }
+
+    /// Чорний екран замість книги — це застряглий накривний шар.
+    ///
+    /// Прибирала його подія про новий viewport, а перемотування, що стало на
+    /// ту саму сторінку, такої події не дає. Тому шар мусить гаснути сам, і
+    /// перевіряти це треба без жодної події: кличемо показ напряму й більше
+    /// не робимо нічого.
+    @Test("накривний шар гасне сам, без жодної події")
+    func loadingCoverExpiresOnItsOwn() async throws {
+        let (host, _) = try await makeReader()
+
+        host.showLoadingCover(for: .milliseconds(333))
+        #expect(host.isLoadingCoverVisible, "шар не з'явився")
+
+        try await waitUntil("шар зник сам", timeout: .seconds(2)) {
+            !host.isLoadingCoverVisible
+        }
+        #expect(!host.isLoadingCoverVisible)
+    }
+
+    /// Та сама пастка, але штатним шляхом: перемотування на місце, де вже
+    /// стоїмо.
+    ///
+    /// Саме так це й виглядало в руках: смугу потягнули, відпустили на тій
+    /// самій сторінці — і замість тексту чорний екран, бо навігаторові
+    /// нічого не змінилося й події про новий viewport він не дав.
+    @Test("перемотування на ту саму сторінку не лишає шару")
+    func scrubToTheSamePlaceLeavesNoCover() async throws {
+        let (host, _) = try await makeReader()
+        try await waitUntil("viewport заповнився") { host.currentViewport != nil }
+
+        let here = try #require(host.navigator.currentLocation?.locations.totalProgression)
+        host.scrub(to: here)
+        await host.finishScrubbing()
+
+        try await waitUntil("шар прибрано після перемотування", timeout: .seconds(2)) {
+            !host.isLoadingCoverVisible
+        }
+        #expect(!host.isLoadingCoverVisible)
+    }
+
+    /// Чи був шар хоч на мить, доки тривало перемотування.
+    ///
+    /// Саме «хоч на мить»: після перемотування він зникне сам, тож вимірювати
+    /// треба під час, а не після.
+    private func watchForCover(
+        _ host: ReaderHostViewController,
+        samples: Int = 60
+    ) -> Task<Bool, Never> {
+        Task { @MainActor in
+            var seen = false
+            for _ in 0 ..< samples {
+                if host.isLoadingCoverVisible { seen = true }
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            return seen
+        }
+    }
+
+    /// Найдальша частка книги, яка ще лежить у тому самому ресурсі.
+    private func lastProgression(
+        inResourceOf current: Locator,
+        of publication: Publication,
+        from start: Double
+    ) async -> Double? {
+        var found: Double?
+        for step in stride(from: 0.002, through: 0.04, by: 0.002) {
+            let candidate = min(start + step, 1)
+            guard let locator = await publication.locate(progression: candidate) else { continue }
+            if locator.href == current.href { found = candidate }
+        }
+        return found
+    }
+
+    /// Перемотування в межах розділу тексту не ховає.
+    ///
+    /// Шар існує проти спалаху білого, а білим світить новий `WKWebView`.
+    /// Усередині того самого ресурсу нового вигляду не створюють — тест це
+    /// і перевіряє, бо на цьому тримається рішення не накривати.
+    @Test("перемотування в межах розділу не накриває читалку")
+    func scrubWithinResourceKeepsTextVisible() async throws {
+        let (host, _) = try await makeReader()
+        try await waitUntil("viewport заповнився") { host.currentViewport != nil }
+
+        let current = try #require(host.navigator.currentLocation)
+        let start = current.locations.totalProgression ?? 0
+        let target = try #require(
+            await lastProgression(
+                inResourceOf: current, of: host.navigator.publication, from: start
+            ),
+            "у фікстурі не знайшлося другої сторінки того самого ресурсу"
+        )
+
+        let webViewsBefore = host.webViewIdentities
+        let watcher = watchForCover(host)
+        host.scrub(to: target)
+        await host.finishScrubbing()
+        let sawCover = await watcher.value
+
+        #expect(!sawCover, "у межах розділу читалку все одно накрили")
+        #expect(
+            host.webViewIdentities == webViewsBefore,
+            "у межах розділу з'явився новий webview — тоді накривати таки треба"
+        )
+    }
+
+    /// А на межі розділу — накриває, і це не змінилось.
+    @Test("перемотування в інший розділ читалку накриває")
+    func scrubAcrossResourcesStillCovers() async throws {
+        let (host, _) = try await makeReader()
+        try await waitUntil("viewport заповнився") { host.currentViewport != nil }
+
+        let current = try #require(host.navigator.currentLocation)
+        let far = try #require(await host.navigator.publication.locate(progression: 0.5))
+        try #require(far.href != current.href, "0,5 книги лежить у тому самому ресурсі")
+
+        let watcher = watchForCover(host)
+        host.scrub(to: 0.5)
+        await host.finishScrubbing()
+        let sawCover = await watcher.value
+
+        #expect(sawCover, "стрибок в інший ресурс лишився без шару — буде спалах білого")
+    }
+
+    /// Саме рішення, а не його наслідок.
+    ///
+    /// Поведінку шару видно на двох тестах вище, але вони кажуть лише «так
+    /// вийшло». Тут питаємо навпростець: там, де текст уже готовий,
+    /// накривати не треба, а там, де вид під ресурс ще не заведено, треба.
+    @Test("шар потрібен рівно там, де текст ще не готовий")
+    func backdropIsNeededOnlyWhenTextIsNotReady() async throws {
+        let (host, _) = try await makeReader()
+        try await waitUntil("viewport заповнився") { host.currentViewport != nil }
+
+        let here = try #require(host.navigator.currentLocation)
+        #expect(
+            !host.needsBackdrop(goingTo: here),
+            "сторінку, яка вже на екрані, накривати нема від чого"
+        )
+
+        let far = try #require(await host.navigator.publication.locate(progression: 0.9))
+        try #require(far.href != here.href, "0,9 книги лежить у тому самому ресурсі")
+        #expect(
+            host.needsBackdrop(goingTo: far),
+            "незавантажений ресурс лишили без шару — буде спалах білого"
+        )
     }
 }
 

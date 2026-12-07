@@ -53,7 +53,14 @@ final class ReaderHostViewController: UIViewController {
     /// треба. Тримаємо сильне посилання: адаптер володіє токенами підписки на
     /// події навігатора і при звільненні їх знімає.
     /// `animatedTransition: true` вмикає анімацію перегортання.
-    private let directionalNavigation = DirectionalNavigationAdapter(animatedTransition: true)
+    ///
+    /// Пробіл у Readium гортає сторінку вперед — ми це знімаємо. Пробіл
+    /// робить одне: пускає й спиняє читання вголос. Сторінки гортають
+    /// стрілки.
+    private let directionalNavigation = DirectionalNavigationAdapter(
+        keyboardPolicy: .init(handleArrowKeys: true, handleSpaceKey: false),
+        animatedTransition: true
+    )
 
     /// Поточний режим розвороту. Міняється зі зміною ширини вікна.
     private var isTwoColumns: Bool
@@ -80,9 +87,35 @@ final class ReaderHostViewController: UIViewController {
     /// ключем.
     private let bookURL: URL
 
-    init(navigator: EPUBNavigatorViewController, bookURL: URL, startsTwoColumns: Bool) {
+    /// Налаштування читання вголос. Живуть поза книгою: голос і швидкість
+    /// обирають раз, а не для кожного файлу.
+    private let speechSettings: SpeechSettings
+
+    /// Читання вголос.
+    ///
+    /// `lazy`, бо замикання переходу має бачити `self`, а в `init` його ще
+    /// немає. Перше звертання приходить із SwiftUI, коли малюється смужка
+    /// плеєра, — тобто одразу й завжди в головному потоці.
+    private(set) lazy var speech = SpeechController(
+        publication: navigator.publication,
+        navigator: navigator,
+        settings: speechSettings,
+        directionalNavigation: directionalNavigation,
+        goToLocator: { [weak self] locator in await self?.followSpeech(to: locator) }
+    )
+
+    /// Підписки на пробіл і alt+клік. Тримаємо, щоб зняти при звільненні.
+    private var speechInputTokens: [InputObservableToken] = []
+
+    init(
+        navigator: EPUBNavigatorViewController,
+        bookURL: URL,
+        startsTwoColumns: Bool,
+        speechSettings: SpeechSettings
+    ) {
         self.navigator = navigator
         self.bookURL = bookURL
+        self.speechSettings = speechSettings
         isTwoColumns = startsTwoColumns
         super.init(nibName: nil, bundle: nil)
 
@@ -129,6 +162,7 @@ final class ReaderHostViewController: UIViewController {
 
         clearNavigatorBackground()
         directionalNavigation.bind(to: navigator)
+        installSpeechInput()
         installScrollWheelZoom()
 
         // Найяскравіший спалах — не при гортанні, а при відкритті книги:
@@ -141,6 +175,123 @@ final class ReaderHostViewController: UIViewController {
         Task { [weak self] in
             guard let self else { return }
             totalPositions = (try? await navigator.publication.positions().get().count) ?? 0
+        }
+    }
+
+    // MARK: - Читання вголос
+
+    /// Пункт меню виділення. Селектор потрібен і тут, і там, де збирається
+    /// конфігурація навігатора, тому лежить поряд із самим методом.
+    static let readAloudFromSelectionAction = #selector(readAloudFromSelection(_:))
+
+    /// Пробіл і alt+клік.
+    ///
+    /// Своїми підписками, а не через `DirectionalNavigationAdapter`: його ми
+    /// на час читання знімаємо, а пауза мусить працювати саме тоді. Пробіл
+    /// Readium сам не гортає — `handleSpaceKey: false` вище, — тож нічого не
+    /// перебиваємо.
+    ///
+    /// Alt+клік штатний адаптер і так пропускає: `ActivatePointerObserver`
+    /// порівнює модифікатори на рівність, і клік з альтом його спостерігачу з
+    /// порожнім набором не дістається. Тому порядок підписок тут не важить.
+    private func installSpeechInput() {
+        speechInputTokens = [
+            navigator.addObserver(.key { [weak self] event in
+                guard let self, event.key == .space, event.modifiers.isEmpty else {
+                    return false
+                }
+                speech.pauseOrResume()
+                // Поглинаємо завжди, навіть коли читати нічим: домовлено, що
+                // пробіл не робить більше нічого.
+                return true
+            }),
+            navigator.addObserver(.click(modifiers: .option) { [weak self] event in
+                guard let self else { return false }
+                await startSpeech(atNavigatorPoint: event.location)
+                return true
+            }),
+        ]
+    }
+
+    /// Читати з місця, куди вказав курсор.
+    private func startSpeech(atNavigatorPoint point: CGPoint) async {
+        guard speech.canSpeak, speech.hasVoiceForBook else { return }
+
+        guard let webView = webView(containing: point) else {
+            // Вебвʼю не знайшлося — читаємо з початку видимої сторінки:
+            // це те саме, що робить кнопка «плей».
+            speech.start()
+            return
+        }
+
+        let locator = await SpeechStartPoint.locator(
+            at: .point(webView.convert(point, from: navigator.view)),
+            publication: navigator.publication,
+            evaluate: { await Self.evaluate($0, in: webView) }
+        )
+        speech.start(from: locator)
+    }
+
+    /// «Читати звідси» в меню виділення.
+    @objc func readAloudFromSelection(_ sender: Any?) {
+        guard speech.canSpeak, speech.hasVoiceForBook else { return }
+
+        Task { [weak self] in
+            guard let self else { return }
+            let locator = await SpeechStartPoint.locator(
+                at: .selection,
+                publication: navigator.publication,
+                evaluate: { await navigator.evaluateJavaScript($0) }
+            )
+            // Виділення прибираємо: далі місце в тексті показує підсвічування
+            // голосу, і два виділення поруч читалися б як помилка.
+            navigator.clearSelection()
+            speech.start(from: locator)
+        }
+    }
+
+    /// Веде сторінку за голосом.
+    ///
+    /// Гортає лише тоді, коли речення вийшло за межі видимої сторінки:
+    /// перехід до локатора, який і так на екрані, зсунув би текст так, щоб
+    /// речення стало першим рядком, — і сторінка смикалася б щоразу.
+    private func followSpeech(to locator: Locator) async {
+        if let viewport = navigator.viewport, hasReached(locator, in: viewport) {
+            return
+        }
+        _ = await navigator.go(to: locator, options: NavigatorGoOptions(animated: false))
+    }
+
+    /// Вебвʼю, у межі якого влучила точка (у координатах виду навігатора).
+    ///
+    /// Розворотів у памʼяті кілька — сусідні Readium тримає напоготові за
+    /// межами видимої області, тож шукаємо той, що справді під курсором.
+    private func webView(containing point: CGPoint) -> WKWebView? {
+        var found: WKWebView?
+
+        func walk(_ candidate: UIView) {
+            if found == nil, let web = candidate as? WKWebView {
+                if web.convert(web.bounds, to: navigator.view).contains(point) {
+                    found = web
+                }
+            }
+            candidate.subviews.forEach(walk)
+        }
+        walk(navigator.view)
+
+        return found
+    }
+
+    /// Те саме, що `navigator.evaluateJavaScript`, але в указаному вебвʼю.
+    ///
+    /// Потрібне, бо навігатор виконує скрипт у поточному розвороті, а точку
+    /// клік дає в координатах виду: щоб перевести її в координати документа,
+    /// треба саме те вебвʼю, у яке влучили.
+    private static func evaluate(_ script: String, in webView: WKWebView) async -> Result<Any, Error> {
+        do {
+            return .success(try await webView.evaluateJavaScript(script) as Any)
+        } catch {
+            return .failure(error)
         }
     }
 
@@ -174,9 +325,57 @@ final class ReaderHostViewController: UIViewController {
         guard let locator = await navigator.publication.locate(progression: clamped) else {
             return false
         }
-        paintBackdropWhileLoading()
+        if needsBackdrop(goingTo: locator) {
+            paintBackdropWhileLoading()
+        }
         return await turnPage {
             await navigator.go(to: locator, options: NavigatorGoOptions(animated: false))
+        }
+    }
+
+    /// Чи накривати читалку на час цього переходу.
+    ///
+    /// Питання тут рівно одне: чи готовий текст показатися без білого.
+    /// Білим світить `WKWebView`, у якому документа ще немає, — Readium
+    /// заводить окремий вид під кожен ресурс публікації. Якщо вид під цей
+    /// ресурс уже є й уже дочитав, текст готовий, і накривати його чорним
+    /// означало б ховати те, що людина й хоче бачити.
+    ///
+    /// Різниця видно саме на смузі. Перемотування питає перехід десятки
+    /// разів на секунду, і шар на кожному кроці означав, що тягнеш наосліп:
+    /// замість тексту чорне, доки не відпустиш. Тепер чорне буває лише там,
+    /// де інакше був би спалах білого.
+    ///
+    /// Не «той самий ресурс», а саме «готовий»: Readium тримає завантаженими
+    /// ще кілька сторінок наперед і назад (за замовчуванням 6 позицій уперед,
+    /// 2 назад), і всі вони готові. Перша спроба питала про ресурс і накривала
+    /// сусідній розділ дарма — видно було на знімку, де текст просвічував
+    /// крізь шар.
+    ///
+    /// Звичайне гортання кнопками не накриває зовсім і білим не світить
+    /// навіть на межі розділів — із тієї самої причини. З'їжджає все на
+    /// стрибках у незавантажене.
+    ///
+    /// Не `private`: тест питає це напряму, бо поведінку шару зміряти можна,
+    /// а рішення — лише спитавши.
+    func needsBackdrop(goingTo locator: Locator) -> Bool {
+        !isReady(locator)
+    }
+
+    /// Чи лежить ресурс цього локатора в готовому `WKWebView`.
+    ///
+    /// Readium віддає кожен ресурс за власною адресою `readium://<id>/<href>`,
+    /// і `WKWebView.url` — властивість публічна, тож питати можна чесно, без
+    /// копання у нутрощі навігатора. `isLoading` відрізняє готовий вид від
+    /// того, який саме зараз вантажиться наперед.
+    private func isReady(_ locator: Locator) -> Bool {
+        let wanted = locator.href.string.removingPercentEncoding ?? locator.href.string
+        var views: [WKWebView] = []
+        Self.collectWebViews(from: navigator.view, into: &views)
+        return views.contains { webView in
+            guard !webView.isLoading, let url = webView.url else { return false }
+            let path = String(url.path.drop { $0 == "/" })
+            return path == wanted
         }
     }
 
@@ -190,8 +389,13 @@ final class ReaderHostViewController: UIViewController {
     /// Саме під час переходу, а не постійно: обхід ієрархії на кожному
     /// проході верстки колись уже лишав сторінку зсунутою посеред анімації
     /// гортання. Переходи зі смуги та змісту неанімовані, тож тут безпечно.
-    private func paintBackdropWhileLoading(for duration: Duration = .milliseconds(400)) {
-        showLoadingCover()
+    ///
+    /// `duration` — це і скільки повторювати, і скільки житиме накривний
+    /// шар: обидва тут про одне й те саме, про проміжок, коли сторінки ще
+    /// немає. Третина секунди за замовчуванням. Відкриття книги просить
+    /// більше й просить явно.
+    private func paintBackdropWhileLoading(for duration: Duration = .milliseconds(333)) {
+        showLoadingCover(for: duration)
         enforceWebViewBackdrop()
 
         Task { [weak self] in
@@ -269,12 +473,35 @@ final class ReaderHostViewController: UIViewController {
         loadingCover.superview != nil && loadingCover.alpha > 0.01
     }
 
-    private func showLoadingCover() {
+    /// Відлік, по якому шар гасне сам.
+    private var coverExpiry: Task<Void, Never>?
+
+    /// Накриває читалку — і одразу призначає шарові строк.
+    ///
+    /// Строк призначається при створенні, а не окремою командою, і це
+    /// головне тут. Прибирав шар `hideLoadingCover`, а його кликала подія
+    /// про новий viewport від навігатора. Події може не бути: перемотування
+    /// смугою, що стало на ту саму сторінку, навігаторові нічого не міняє,
+    /// тож і повідомляти нема про що — а шар лишався назавжди, і замість
+    /// книги людина бачила чорний екран. Тепер шар смертний від народження:
+    /// подія його лише поквапить.
+    ///
+    /// Не `private` навмисно: довести, що шар гасне сам, можна лише покликавши
+    /// це напряму. Через штатний перехід не доведеш — там його прибрала б
+    /// саме та подія, на яку ми більше не покладаємось.
+    func showLoadingCover(for lifetime: Duration) {
         loadingCover.frame = view.bounds
         view.addSubview(loadingCover)
         view.bringSubviewToFront(loadingCover)
         loadingCover.layer.removeAllAnimations()
         loadingCover.alpha = 1
+
+        coverExpiry?.cancel()
+        coverExpiry = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: lifetime)
+            guard !Task.isCancelled, let self else { return }
+            hideLoadingCover()
+        }
     }
 
     /// Прибирає шар, коли сторінку вже розкладено.
@@ -283,6 +510,8 @@ final class ReaderHostViewController: UIViewController {
     /// коли WebKit домальовує сторінку. Різкий зріз лишав би шанс побачити
     /// недомальоване.
     private func hideLoadingCover() {
+        coverExpiry?.cancel()
+        coverExpiry = nil
         guard loadingCover.alpha > 0 else { return }
         UIView.animate(withDuration: 0.18) {
             self.loadingCover.alpha = 0
@@ -788,6 +1017,27 @@ final class ReaderHostViewController: UIViewController {
     /// Скільки `WKWebView` зараз у ієрархії навігатора. Для діагностики.
     var transparentWebViewCount: Int {
         Self.makeTransparent(navigator.view)
+    }
+
+    /// Які саме `WKWebView` зараз у ієрархії.
+    ///
+    /// Потрібне, щоб довести головне припущення ``needsBackdrop(goingTo:)``:
+    /// у межах одного ресурсу новий вид не з'являється, отже й білому
+    /// нізвідки взятися. Самого кольору тут замало — біле малює WebKit
+    /// усередині свого шару, вище за тло `UIView`.
+    var webViewIdentities: Set<ObjectIdentifier> {
+        var found: [WKWebView] = []
+        Self.collectWebViews(from: navigator.view, into: &found)
+        return Set(found.map(ObjectIdentifier.init))
+    }
+
+    private static func collectWebViews(from view: UIView, into found: inout [WKWebView]) {
+        if let webView = view as? WKWebView {
+            found.append(webView)
+        }
+        for subview in view.subviews {
+            collectWebViews(from: subview, into: &found)
+        }
     }
 
     // MARK: - Розворот і перепагінація

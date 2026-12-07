@@ -1,6 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Читання вголос триває, коли екран заблоковано: звук іде зі служби
+         на передньому плані, і без цих дозволів система її вбиває. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Віджет плеєра на заблокованому екрані — це повідомлення. Без
+         дозволу його не видно, хоч звук і йде. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- З Android 11 перелік застосунків закритий, і без цього запиту
+         система не показує читалці ні рушія синтезу, ні екрана
+         встановлення голосових даних. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.tts.engine.INSTALL_TTS_DATA" />
+        </intent>
+    </queries>
+
     <application
         android:name=".ChytachApplication"
         android:allowBackup="true"
@@ -79,6 +99,22 @@
                 <data android:mimeType="application/epub+zip" />
             </intent-filter>
         </activity>
+        <!-- Служба читання вголос. `exported` — бо до сеансу чіпляється не
+             лише наш застосунок: кнопки на заблокованому екрані, на
+             навушниках і в автомобілі приходять знадвору, через
+             MediaSession. -->
+        <service
+            android:name=".speech.SpeechService"
+            android:enabled="true"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+
         <!-- Перенесення вибору мови на системи до Android 13: там немає
              власного сховища мов застосунку, і AppCompat тримає його сам. -->
         <service

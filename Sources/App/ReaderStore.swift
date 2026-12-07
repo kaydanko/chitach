@@ -12,6 +12,25 @@ enum ReaderJump: Equatable {
     case end
 }
 
+/// Команда читання вголос із меню.
+///
+/// На Mac читання вголос мусить бути в рядку меню, а не лише під alt+кліком
+/// і в меню виділення: обидва треба спершу знати, і дізнатися про них ніде,
+/// крім підказки в налаштуваннях. Пункт меню видно завжди, і він показує
+/// скорочення сам.
+enum SpeechCommand: Equatable {
+    /// Пустити або спинити на паузу. Зі стану «спинено» починає з початку
+    /// видимої сторінки — те саме, що кнопка в шапці.
+    case playOrPause
+    case stop
+    case nextSentence
+    case previousSentence
+    /// Читати з виділеного місця: те саме, що «Читати звідси» в меню виділення.
+    case fromSelection
+    case settings
+    case stresses
+}
+
 @Observable
 final class ReaderStore {
     private static let lastBookKey = "lastOpenedBook"
@@ -62,6 +81,12 @@ final class ReaderStore {
     /// Потрібен місток: пункти меню живуть у `ChytachApp`, а навігатор —
     /// усередині екрана читання, і прямого доступу між ними немає.
     var pendingJump: ReaderJump?
+
+    /// Запит читання вголос із меню. Екран читання його виконує й скидає.
+    ///
+    /// Той самий місток, що й `pendingJump`, і з тієї ж причини: пункти меню
+    /// живуть у `ChytachApp`, а `SpeechController` — усередині екрана читання.
+    var pendingSpeechCommand: SpeechCommand?
 
     /// Лічильник змін оформлення. Екран читання стежить за ним і застосовує
     /// нові налаштування, зберігаючи місце в тексті.
