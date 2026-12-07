@@ -1,0 +1,105 @@
+import Foundation
+import Testing
+@testable import Chytach
+
+@Suite("Омографи відмінка")
+struct HomographCasesTests {
+
+    /// Невелика таблиця руками: тест про правило, а не про ресурс.
+    private func table() -> HomographCases {
+        HomographCases(table: [
+            "землі": .init(genitive: 5, plural: 2),
+            "слова": .init(genitive: 3, plural: 5),
+            "води": .init(genitive: 4, plural: 2),
+        ])
+    }
+
+    @Test("Прийменник родового називає родовий")
+    func genitivePreposition() {
+        let cases = table()
+        #expect(cases.positions(for: "землі", after: "до") == [5])
+        #expect(cases.positions(for: "води", after: "з") == [4])
+        #expect(cases.positions(for: "слова", after: "без") == [3])
+    }
+
+    @Test("Означення на -ого й -ої теж називає родовий")
+    func genitiveModifier() {
+        let cases = table()
+        #expect(cases.positions(for: "землі", after: "рідної") == [5])
+        #expect(cases.positions(for: "слова", after: "цього") == [3])
+        // Коротке слово із таким самим закінченням означенням не є.
+        #expect(cases.positions(for: "слова", after: "того") == nil)
+    }
+
+    @Test("Множина в означенні й присудку називає називний множини")
+    func pluralHints() {
+        let cases = table()
+        #expect(cases.positions(for: "землі", after: "чужих") == [2])
+        #expect(cases.positions(for: "води", after: "теплими") == [2])
+        #expect(cases.positions(for: "землі", after: "лежали") == [2])
+        #expect(cases.positions(for: "води", after: "стоять") == [2])
+        #expect(cases.positions(for: "слова", after: "зберігаються") == [5])
+    }
+
+    @Test("Де підказки немає, відповідає словник")
+    func noHint() {
+        let cases = table()
+        // Сусід нічого не каже.
+        #expect(cases.positions(for: "землі", after: "тут") == nil)
+        #expect(cases.positions(for: "землі", after: "і") == nil)
+        // Сусіда немає зовсім: початок речення або кома перед словом.
+        #expect(cases.positions(for: "землі", after: nil) == nil)
+        // Слово не з цього класу.
+        #expect(cases.positions(for: "книга", after: "до") == nil)
+    }
+
+    @Test("Сусід приходить уже з наголосом, і це не ламає підказку")
+    func previousAlreadyMarked() {
+        // Пастка справжня: розмітка йде зліва праворуч, тож попереднє слово
+        // на цей момент уже позначене акутом, а «рідно́ї» на «-ої» не
+        // закінчується — між «о» і «ї» стоїть U+0301.
+        let cases = table()
+        #expect(cases.positions(for: "землі", after: "рідно\u{0301}ї") == [5])
+        #expect(cases.positions(for: "землі", after: "лежа\u{0301}ли") == [2])
+        #expect(HomographCases.hint(from: "вели\u{0301}кої") == .genitive)
+        // А «цієї» під правило не підпадає, і то навмисно: воно коротке й
+        // закінчується на «-єї». Зміряно, що послабити довжину до чотирьох
+        // літер або додати «-єї» дає дві спрацювання більше й дві помилки
+        // більше — тобто рівно нічого.
+        #expect(HomographCases.hint(from: "цієї") == nil)
+    }
+
+    @Test("Великий регістр і апостроф сусідові не перешкода")
+    func caseAndApostrophe() {
+        #expect(HomographCases.hint(from: "До") == .genitive)
+        #expect(HomographCases.hint(from: "Рідної") == .genitive)
+        #expect(HomographCases.hint(from: "В'ялими") == .plural)
+    }
+
+    @Test("Таблиця є в застосунку й знає найчастіші форми")
+    func bundled() throws {
+        let cases = try #require(
+            HomographCases.bundled(), "uk-homograph-cases.txt не потрапив у застосунок"
+        )
+        // 979 форм станом на 7 грудня 2026; число росте лише з джерелом.
+        #expect(cases.count > 900)
+        // Родовий однини й називний множини — рівно так, як у списку омографів.
+        #expect(cases.positions(for: "землі", after: "до") == [5])
+        #expect(cases.positions(for: "землі", after: "чужих") == [2])
+        #expect(cases.positions(for: "слова", after: "до") == [3])
+        #expect(cases.positions(for: "слова", after: "ці\u{0301}лими") == [5])
+        #expect(cases.positions(for: "моря", after: "до") == [2])
+        #expect(cases.positions(for: "моря", after: "теплими") == [4])
+    }
+
+    @Test("Поламаний чи порожній файл не кладе застосунок")
+    func brokenFile() throws {
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
+        let url = directory.appendingPathComponent("cases-\(UUID().uuidString).txt")
+        try "# лише коментар\nсміття без табуляторів\nземлі\tне число\t2\n"
+            .write(to: url, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: url) }
+        // Жодного читабельного рядка — краще не мати таблиці, ніж мати пів.
+        #expect(HomographCases(contentsOf: url) == nil)
+    }
+}

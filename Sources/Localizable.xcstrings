@@ -420,16 +420,6 @@
         }
       }
     },
-    "Голос читає наголоси зі словника на 2,8 млн форм, але омографи («но́ги» чи «ноги́») він навмисно не озвучує: їх вирішує речення. Тут ви кажете, як читати саме ваші слова.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The voice takes stress from a dictionary of 2.8 million word forms, but it deliberately leaves homographs alone («но́ги» or «ноги́»): only the sentence decides those. Here you say how your own words should be read."
-          }
-        }
-      }
-    },
     "Голос і швидкість": {
       "localizations": {
         "en": {
@@ -756,6 +746,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stress"
+          }
+        }
+      }
+    },
+    "Наголоси голос бере зі словника на 2,8 млн форм. Там, де наголос залежить від речення («но́ги» чи «ноги́»), він читає частіший варіант і часом помиляється. Тут ви кажете, як звучать саме ваші слова.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The voice takes stress from a dictionary of 2.8 million word forms. Where the sentence decides the stress («но́ги» or «ноги́»), it reads the more common variant and sometimes gets it wrong. Here you say how your own words sound."
           }
         }
       }

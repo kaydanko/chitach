@@ -128,10 +128,23 @@ nonisolated enum PiperTokenizer {
     static func marked(_ text: String, using lookup: StressLookup) -> String {
         var result = ""
         var word = ""
+        // Сусіднє слово потрібне омографам відмінка («до землі́» проти
+        // «з+емлі лежать»), а початок речення — великій літері: там вона
+        // нічого не означає, і власна назва з таким написанням не повинна
+        // забирати наголос собі. Див. `HomographCases` і `StressDictionary`.
+        var previous: String?
+        var atSentenceStart = true
 
         func flush() {
             guard !word.isEmpty else { return }
-            result += mark(word, using: lookup)
+            result += mark(
+                word,
+                using: lookup,
+                after: previous,
+                atSentenceStart: atSentenceStart
+            )
+            previous = word
+            atSentenceStart = false
             word = ""
         }
 
@@ -141,6 +154,15 @@ nonisolated enum PiperTokenizer {
             } else {
                 flush()
                 result.append(character)
+                // Кома, тире, дужка — і сусід уже не сусід: за розділовим
+                // знаком починається інша частина речення, а означення й
+                // присудок у ній стосуються вже не нашого слова.
+                if !character.isWhitespace {
+                    previous = nil
+                }
+                if ".!?…:;".contains(character) {
+                    atSentenceStart = true
+                }
             }
         }
         flush()
@@ -159,11 +181,22 @@ nonisolated enum PiperTokenizer {
     }
 
     @MainActor
-    private static func mark(_ word: String, using lookup: StressLookup) -> String {
+    private static func mark(
+        _ word: String,
+        using lookup: StressLookup,
+        after previous: String? = nil,
+        atSentenceStart: Bool = false
+    ) -> String {
         if word.contains("\u{0301}") {
             return word
         }
-        if syllables(in: word) >= 2, let positions = lookup.stresses(for: word) {
+        if syllables(in: word) >= 2,
+           let positions = lookup.stresses(
+               for: word,
+               after: previous,
+               atSentenceStart: atSentenceStart
+           )
+        {
             let marked = UserStressEntry.mark(word, positions: positions)
             // Словник пише номер самої голосної. Якщо знак сів не на
             // голосну, запис не той, і краще лишити слово голосу.
@@ -176,8 +209,19 @@ nonisolated enum PiperTokenizer {
         if word.contains("-") {
             let parts = word.split(separator: "-", omittingEmptySubsequences: false)
             if parts.count > 1 {
-                return parts
-                    .map { $0.isEmpty ? "" : mark(String($0), using: lookup) }
+                // Першій частині велика літера на початку речення так само
+                // нічого не каже, а сусіднє слово частинам не сусід: між
+                // ними дефіс, не пробіл.
+                return parts.enumerated()
+                    .map { index, part in
+                        part.isEmpty
+                            ? ""
+                            : mark(
+                                String(part),
+                                using: lookup,
+                                atSentenceStart: index == 0 && atSentenceStart
+                            )
+                    }
                     .joined(separator: "-")
             }
         }

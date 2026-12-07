@@ -238,4 +238,53 @@ struct PiperTokenizerTests {
         let text = "Он, під небом — небо. Так?"
         #expect(PiperTokenizer.marked(text, using: lookup) == text)
     }
+
+    // MARK: - Сусіднє слово
+
+    /// Словник порожній навмисно: тут міряється лише те, що дає сусід.
+    private func contextLookup() -> StressLookup {
+        StressLookup(
+            user: UserStressDictionary(fileURL: nil),
+            bundled: nil,
+            cases: HomographCases(table: [
+                "землі": .init(genitive: 5, plural: 2),
+                "слова": .init(genitive: 3, plural: 5),
+            ])
+        )
+    }
+
+    @Test("Відмінок омографа вирішує попереднє слово")
+    func neighbourDecidesCase() {
+        let lookup = contextLookup()
+        // Акут стоїть **після** наголошеної голосної: позиція 5 — це сама
+        // «і», тож виходить «землі́», а позиція 2 — «е», тобто «зе́млі».
+        #expect(PiperTokenizer.marked("до землі", using: lookup) == "до землі\u{0301}")
+        #expect(
+            PiperTokenizer.marked("рідної землі", using: lookup) == "рідної землі\u{0301}"
+        )
+        #expect(PiperTokenizer.marked("чужих землі", using: lookup) == "чужих зе\u{0301}млі")
+        #expect(PiperTokenizer.marked("лежали землі", using: lookup) == "лежали зе\u{0301}млі")
+        // Сусід уже позначений — розмітка йде зліва праворуч.
+        let marked = PiperTokenizer.marked("до рідної землі", using: lookup)
+        #expect(marked.hasSuffix("землі\u{0301}"))
+    }
+
+    @Test("За розділовим знаком сусід уже не сусід")
+    func punctuationBreaksTheHint() {
+        let lookup = contextLookup()
+        // «До» керує не нашим словом, а тим, що стоїть до коми.
+        #expect(PiperTokenizer.marked("до хати, землі", using: lookup) == "до хати, землі")
+        #expect(PiperTokenizer.marked("землі", using: lookup) == "землі")
+        // Тире теж розриває: «з ночі — землі не видно».
+        #expect(PiperTokenizer.marked("з ночі — землі", using: lookup) == "з ночі — землі")
+    }
+
+    @Test("Початок речення не має сусіда, а всередині речення має")
+    func sentenceBoundary() {
+        let lookup = contextLookup()
+        #expect(
+            PiperTokenizer.marked("Пішли до землі. Землі не видно.", using: lookup)
+                == "Пішли до землі\u{0301}. Землі не видно."
+        )
+    }
 }
