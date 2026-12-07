@@ -14,19 +14,42 @@
 
     Scripts/eval-stress-benchmark.py
 
-Зміряно 6 грудня 2026 на словнику 2 819 859 форм, після того як
-`settle-stress-variants.py` вернув 16 267 «омографів», які такими не були:
+Міряється **застосунок**, а не словник: тут ті самі три кроки, що в
+`StressLookup.resolve` — відмінок із сусіднього слова, тоді словник, у якому
+на початку речення мала літера старша за велику. Словника читача немає, бо
+його наповнює читач. Де правило живе у двох місцях (переліки прийменників і
+закінчень), обидва підписані посиланням одне на одне.
 
-    точно як еталон    82,2%  (у статті: Word Stress Skip 86,0%, First 88,7%)
-    речень без помилок 21,6%  (32,5% / 41,5%)
-    двозначні          19,9%  (42,3% / 64,3%)
-    однозначні         90,0%  (98,6%)
-    точність відповідей 98,6%
+Зміряно 7 грудня 2026, на словнику 2 821 269 форм:
 
-До того, на 2 803 542 формах: 81,1% / 19,6% / 15,4% / 89,3% при точності
-99,0%. Тобто півтора пункту мовчання стали пунктом правильних читань і
-0,4 пункту хибних — свідомий обмін, бо мовчання тепер означає не «Леся все
-одно не почує наголос», а «нехай вгадає Piper».
+    точно як еталон    86,0%  (у статті: Word Stress Skip 86,0%, First 88,7%)
+    речень без помилок 29,1%  (32,5% / 41,5%)
+    двозначні          44,1%  (42,3% / 64,3%)
+    однозначні         91,2%  (98,6%)
+    точність відповідей 97,6%
+
+Шлях сюди, по кроках:
+
+| | слова | речення | двозначні | хибно | мовчимо |
+|---|---|---|---|---|---|
+| 6 грудня, до повернення варіантів | 81,1% | 19,6% | 15,4% | 0,8% | 18,1% |
+| + `settle-stress-variants.py` | 82,2% | 21,6% | 19,9% | 1,2% | 16,6% |
+| + `unlock-stress-homographs.py` | 85,8% | 28,4% | 42,0% | 2,2% | 12,0% |
+| + мала літера на початку речення | 85,8% | 28,3% | 42,0% | 2,2% | 12,0% |
+| + відмінок із сусіднього слова | 86,0% | 29,1% | 44,1% | 2,1% | 11,8% |
+
+Мала літера на початку речення в цій таблиці не видно, бо вона зачіпає десять
+слів на 9 455: сім виправляє («Сере́д них» → «Се́ред них», «Ме́ні» → «Мені́»,
+«Сі́рники» → «Сірники́»), трьох псує — там на початку речення справді стояла
+власна назва («Байра́к» прочитається «байра́к»). Лишаємо: прийменник чи
+займенник, якому наголос забрав рідкісний топонім, трапляється в прозі
+частіше за топонім на початку речення.
+
+Хибних читань за цей тиждень стало втричі більше, і це свідомо. Мовчання не
+означає тиші: наголос тоді ставить модель, і зміряно, що на тих самих формах
+вона вгадує 42% випадків проти 74–78% у словника (див. шапку
+`unlock-stress-homographs.py`). Решту чує читач — одне натискання у вікні
+правок, і його наголос старший за будь-який словник.
 """
 import collections
 import csv
@@ -37,6 +60,7 @@ import unicodedata
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BENCHMARK = ROOT / "Scripts/uk-stress-benchmark.csv"
 DICTIONARY = ROOT / "Sources/Resources/uk-stress.bin"
+CASES = ROOT / "Sources/Resources/uk-homograph-cases.txt"
 
 VOWELS = set("аеєиіїоуюя")
 # Акут і «+» мусять входити в слово явно: за Unicode вони не літери, тож
@@ -47,17 +71,42 @@ WORD_CHARACTERS = "+-'’́"
 
 def words(text):
     """Слова речення разом зі знаками наголосу."""
+    return [token for token, _, _ in tokens(text)]
+
+
+def tokens(text):
+    """Слова разом із тим, що для наголосу важить не менше за саме слово.
+
+    Повертає трійки: слово, чи стоїть воно на початку речення, і попереднє
+    слово, якщо між ними лише пробіли. Перше потрібне великій літері (на
+    початку речення вона нічого не означає), друге — омографам відмінка.
+    Дзеркало того, що робить `PiperTokenizer.marked`.
+    """
     found, current = [], ""
+    sentence_start, previous = True, None
+
+    def flush():
+        nonlocal current, sentence_start, previous
+        word = current.strip("-'’")
+        current = ""
+        if not any(character.isalpha() for character in word):
+            return
+        found.append((word, sentence_start, previous))
+        sentence_start = False
+        previous = word
+
     for character in text:
         if character.isalpha() or character in WORD_CHARACTERS:
             current += character
-        else:
-            if current:
-                found.append(current)
-            current = ""
-    if current:
-        found.append(current)
-    return [w.strip("-'’") for w in found if any(c.isalpha() for c in w)]
+            continue
+        flush()
+        if not character.isspace():
+            # Розділовий знак — і сусід уже не сусід.
+            previous = None
+        if character in ".!?…:;":
+            sentence_start = True
+    flush()
+    return found
 
 
 def split_stress(token):
@@ -116,14 +165,73 @@ def load_dictionary(path):
     return forms
 
 
-def lookup(forms, word):
-    """Порядок варіантів той самий, що в `StressDictionary.candidates`."""
+def lookup(forms, word, at_sentence_start=False):
+    """Порядок варіантів той самий, що в `StressDictionary.candidates`.
+
+    На початку речення мала літера йде першою: велика там нічого не означає,
+    а власна назва з таким самим написанням забирала наголос собі («Сере́д
+    них» замість «Се́ред них»).
+    """
     lower = word.lower()
     titled = lower[:1].upper() + lower[1:] if lower else lower
-    for candidate in (word, lower, word.capitalize(), titled):
+    order = (lower, word) if at_sentence_start else (word, lower)
+    for candidate in order + (word.capitalize(), titled):
         if candidate in forms:
             return forms[candidate]
     return None
+
+
+# Підказки з сусіднього слова — дзеркало `HomographCases.swift`. Переліки
+# мусять бути однакові: бенчмарк міряє застосунок, а не свою копію правила.
+GENITIVE_PREPOSITIONS = {
+    "без", "біля", "близько", "вздовж", "внаслідок", "від", "довкола", "для",
+    "до", "з", "заради", "задля", "замість", "з-за", "з-поза", "з-поміж",
+    "з-під", "зверх", "зі", "ззаду", "із", "кінець", "коло", "край",
+    "навколо", "навкруг", "навкруги", "обабіч", "обік", "окрім", "опріч",
+    "осторонь", "поблизу", "побіля", "поверх", "посеред", "після", "проти",
+    "протягом", "серед", "спереду", "уздовж", "унаслідок", "упродовж", "щодо",
+}
+PLURAL_VERB_ENDINGS = (
+    "ли", "лись", "лися", "ють", "ються", "ать", "аться", "ять", "яться",
+    "уть", "уться",
+)
+
+
+def plain(word):
+    """Слово без наголосу й з одним видом апострофа, у малому регістрі."""
+    out = word.lower().replace("+", "").replace("́", "")
+    for apostrophe in "’ʼ`":
+        out = out.replace(apostrophe, "'")
+    return out
+
+
+def hint(previous):
+    """Що каже попереднє слово про відмінок цього: `gen`, `plur` або `None`."""
+    word = plain(previous)
+    if word in GENITIVE_PREPOSITIONS:
+        return "gen"
+    if len(word) > 4 and word.endswith(("ого", "ої")):
+        return "gen"
+    if len(word) > 4 and word.endswith(("их", "ими")):
+        return "plur"
+    if len(word) > 4 and word.endswith(PLURAL_VERB_ENDINGS):
+        return "plur"
+    return None
+
+
+def load_cases(path):
+    """`uk-homograph-cases.txt` → {форма: {gen: позиція, plur: позиція}}."""
+    if not path.exists():
+        return {}
+    out = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        columns = line.split("\t")
+        if len(columns) != 3:
+            continue
+        out[columns[0]] = {"gen": (int(columns[1]),), "plur": (int(columns[2]),)}
+    return out
 
 
 def main():
@@ -133,6 +241,7 @@ def main():
         sys.exit(f"Немає словника {DICTIONARY}. Зробити: Scripts/unpack-stress-dictionary.py")
 
     forms = load_dictionary(DICTIONARY)
+    cases = load_cases(CASES)
     sentences = [
         unicodedata.normalize("NFC", row["StressedSentence"])
         for row in csv.DictReader(BENCHMARK.open(encoding="utf-8"))
@@ -155,7 +264,7 @@ def main():
 
     for sentence in sentences:
         clean, counted = True, False
-        for token in words(sentence):
+        for token, at_sentence_start, previous in tokens(sentence):
             word, gold = split_stress(token)
             if syllables(word) < 2 or not gold:
                 continue
@@ -165,7 +274,19 @@ def main():
             tally["усі"] += 1
             tally[group] += 1
 
-            ours = lookup(forms, word)
+            # Той самий ланцюжок, що в застосунку (`StressLookup.resolve`):
+            # спершу відмінок із сусіднього слова, тоді словник. Словника
+            # читача тут немає — його наповнює читач у себе.
+            ours = None
+            if previous is not None:
+                pair = cases.get(plain(word))
+                if pair:
+                    kind = hint(previous)
+                    if kind:
+                        ours = pair[kind]
+                        tally["за сусідом"] += 1
+            if ours is None:
+                ours = lookup(forms, word, at_sentence_start)
             if ours is None:
                 tally["мовчимо"] += 1
                 tally[group + " мовчимо"] += 1
@@ -200,7 +321,11 @@ def main():
     print(f"  речень без жодної помилки  {share(sentences_clean, sentences_total)}   Sentence-Level Accuracy")
     print(f"  хибний склад               {share(tally['хибно'], total)}")
     print(f"  мовчимо                    {share(tally['мовчимо'], total)}")
-    print(f"  точність серед відповідей  {share(tally['точно'], tally['відповів'])}\n")
+    print(f"  точність серед відповідей  {share(tally['точно'], tally['відповів'])}")
+    print(
+        f"  з них вирішив сусід        {share(tally['за сусідом'], total)}"
+        f"   ({tally['за сусідом']} слів, омографи відмінка)\n"
+    )
     for group in ("двозначні", "однозначні"):
         print(
             f"  {group} ({tally[group]}): відповів {share(tally[group + ' відповів'], tally[group])},"
