@@ -181,6 +181,25 @@ struct PiperTokenizerTests {
         #expect(ids.contains(45))
     }
 
+    @Test("Односкладове слово з «ї» наголошуємо, решту односкладових — ні")
+    func singleYiGetsAccent() {
+        let lookup = StressLookup(user: UserStressDictionary(fileURL: nil), bundled: nil)
+        // «ї» йде в модель як «йі», і без акута модель дає тій «і» стільки ж
+        // часу, скільки ненаголошеній: читач чув «сць» замість «їсть».
+        #expect(PiperTokenizer.marked("їсть", using: lookup) == "ї\u{0301}сть")
+        #expect(PiperTokenizer.marked("їм", using: lookup) == "ї\u{0301}м")
+        #expect(PiperTokenizer.marked("з'їв", using: lookup) == "з'ї\u{0301}в")
+        // Решту односкладових не чіпаємо: акут на «а» чи «хто» псує ритм.
+        #expect(PiperTokenizer.marked("а", using: lookup) == "а")
+        #expect(PiperTokenizer.marked("хто", using: lookup) == "хто")
+        #expect(PiperTokenizer.marked("їсти", using: lookup) == "їсти")
+        // Разом зі зведенням виходить «йі́сть»: й _ і _ ◌́ _ с _ т _ ь.
+        #expect(
+            PiperTokenizer.tokens(for: "їсть", using: lookup)
+                == [1, 0, 25, 0, 23, 0, 45, 0, 33, 0, 34, 0, 42, 0, 2]
+        )
+    }
+
     @Test("Односкладові слова не позначаємо")
     func monosyllablesStayPlain() throws {
         let lookup = StressLookup(user: UserStressDictionary(fileURL: nil), bundled: nil)

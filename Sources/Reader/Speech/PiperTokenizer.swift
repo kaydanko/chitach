@@ -114,7 +114,8 @@ nonisolated enum PiperTokenizer {
     ///
     /// Односкладові слова лишаємо як є: наголос у них один можливий, а
     /// позначати все підряд робить гірше — зміряно в myVoiceGenerator, WER
-    /// росте з 2,7% до 6,2%.
+    /// росте з 2,7% до 6,2%. Один виняток — слово, чия єдина голосна «ї»;
+    /// див. `accentedSingleYi`.
     ///
     /// Слово, яке вже несе акут, не чіпаємо: буває в книжках для тих, хто
     /// вчить мову, і там наголос поставив автор, а не ми.
@@ -180,7 +181,36 @@ nonisolated enum PiperTokenizer {
                     .joined(separator: "-")
             }
         }
+        if let accented = accentedSingleYi(word) {
+            return accented
+        }
         return word
+    }
+
+    /// Акут на односкладовому слові, чия єдина голосна — «ї».
+    ///
+    /// Односкладові слова ми не позначаємо, і це зміряно: позначати все
+    /// підряд робить гірше. Але «ї» тут окремий випадок. Вона йде в модель
+    /// як «йі» (див. таблицю зведення), і без акута модель дає тій «і»
+    /// стільки ж часу, скільки ненаголошеній, — читач чув «сць» замість
+    /// «їсть». З акутом та сама «ї» звучить на повний склад.
+    ///
+    /// Вузько навмисно: під правило підпадають лише «їсть», «їв», «їм»,
+    /// «їх», «їй», «з'їв» і подібні. На «а», «і», «у» акут не ставимо — там
+    /// він псує ритм, і саме це й було зміряно.
+    private static func accentedSingleYi(_ word: String) -> String? {
+        // Регістр кириличних літер однозначний скаляр на скаляр, тож номери
+        // в малому рядку ті самі, що в початковому. Якщо колись буде інакше
+        // — не вгадуємо, а лишаємо слово як є.
+        let lowered = Array(word.lowercased().unicodeScalars)
+        var scalars = Array(word.unicodeScalars)
+        guard lowered.count == scalars.count else { return nil }
+
+        let places = lowered.indices.filter { vowels.contains(Character(lowered[$0])) }
+        guard places.count == 1, lowered[places[0]] == "ї" else { return nil }
+
+        scalars.insert("\u{0301}", at: places[0] + 1)
+        return String(String.UnicodeScalarView(scalars))
     }
 
     private static func syllables(in word: String) -> Int {
