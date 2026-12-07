@@ -126,46 +126,71 @@ nonisolated enum PiperTokenizer {
     /// у фоні, з готового рядка.
     @MainActor
     static func marked(_ text: String, using lookup: StressLookup) -> String {
+        // Розрізаємо на шматки — слово або все, що між словами — і аж тоді
+        // розмічаємо. Два проходи, а не один, бо розмітка дивиться і назад, і
+        // вперед: відмінок називає попереднє слово («до земл+і» проти
+        // «з+емлі лежать»), а прикметника від іменника відрізняє наступне
+        // («сир+у землю» проти «кусок с+иру»). Початок речення віддаємо
+        // великій літері: там вона нічого не означає, і власна назва з таким
+        // написанням не повинна забирати наголос собі. Див. `HomographCases`,
+        // `AdjectiveAgreement` і `StressDictionary`.
+        var pieces: [(text: String, isWord: Bool)] = []
+        var current = ""
+        var currentIsWord: Bool?
+        for character in text {
+            let isWord = isWordCharacter(character)
+            if currentIsWord != isWord {
+                if let was = currentIsWord, !current.isEmpty {
+                    pieces.append((current, was))
+                }
+                current = ""
+                currentIsWord = isWord
+            }
+            current.append(character)
+        }
+        if let was = currentIsWord, !current.isEmpty {
+            pieces.append((current, was))
+        }
+
         var result = ""
-        var word = ""
-        // Сусіднє слово потрібне омографам відмінка («до землі́» проти
-        // «з+емлі лежать»), а початок речення — великій літері: там вона
-        // нічого не означає, і власна назва з таким написанням не повинна
-        // забирати наголос собі. Див. `HomographCases` і `StressDictionary`.
         var previous: String?
         var atSentenceStart = true
 
-        func flush() {
-            guard !word.isEmpty else { return }
-            result += mark(
-                word,
-                using: lookup,
-                after: previous,
-                atSentenceStart: atSentenceStart
-            )
-            previous = word
-            atSentenceStart = false
-            word = ""
-        }
-
-        for character in text {
-            if isWordCharacter(character) {
-                word.append(character)
-            } else {
-                flush()
-                result.append(character)
+        for (index, piece) in pieces.enumerated() {
+            guard piece.isWord else {
+                result += piece.text
                 // Кома, тире, дужка — і сусід уже не сусід: за розділовим
-                // знаком починається інша частина речення, а означення й
-                // присудок у ній стосуються вже не нашого слова.
-                if !character.isWhitespace {
+                // знаком починається інша частина речення.
+                if piece.text.contains(where: { !$0.isWhitespace }) {
                     previous = nil
                 }
-                if ".!?…:;".contains(character) {
+                if piece.text.contains(where: { ".!?…:;".contains($0) }) {
                     atSentenceStart = true
                 }
+                continue
             }
+
+            // Наступне слово — лише через саму білизну, з тієї самої причини.
+            var following: String?
+            if
+                index + 2 < pieces.count,
+                !pieces[index + 1].isWord,
+                !pieces[index + 1].text.contains(where: { !$0.isWhitespace }),
+                pieces[index + 2].isWord
+            {
+                following = pieces[index + 2].text
+            }
+
+            result += mark(
+                piece.text,
+                using: lookup,
+                after: previous,
+                before: following,
+                atSentenceStart: atSentenceStart
+            )
+            previous = piece.text
+            atSentenceStart = false
         }
-        flush()
         return result
     }
 
@@ -185,6 +210,7 @@ nonisolated enum PiperTokenizer {
         _ word: String,
         using lookup: StressLookup,
         after previous: String? = nil,
+        before following: String? = nil,
         atSentenceStart: Bool = false
     ) -> String {
         if word.contains("\u{0301}") {
@@ -194,6 +220,7 @@ nonisolated enum PiperTokenizer {
            let positions = lookup.stresses(
                for: word,
                after: previous,
+               before: following,
                atSentenceStart: atSentenceStart
            )
         {
@@ -210,7 +237,7 @@ nonisolated enum PiperTokenizer {
             let parts = word.split(separator: "-", omittingEmptySubsequences: false)
             if parts.count > 1 {
                 // Першій частині велика літера на початку речення так само
-                // нічого не каже, а сусіднє слово частинам не сусід: між
+                // нічого не каже, а сусідні слова частинам не сусіди: між
                 // ними дефіс, не пробіл.
                 return parts.enumerated()
                     .map { index, part in

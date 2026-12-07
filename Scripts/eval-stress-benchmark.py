@@ -22,10 +22,10 @@
 
 Зміряно 7 грудня 2026, на словнику 2 821 269 форм:
 
-    точно як еталон    86,0%  (у статті: Word Stress Skip 86,0%, First 88,7%)
-    речень без помилок 29,1%  (32,5% / 41,5%)
-    двозначні          44,1%  (42,3% / 64,3%)
-    однозначні         91,2%  (98,6%)
+    точно як еталон    86,4%  (у статті: Word Stress Skip 86,0%, First 88,7%)
+    речень без помилок 30,5%  (32,5% / 41,5%)
+    двозначні          46,9%  (42,3% / 64,3%)
+    однозначні         91,3%  (98,6%)
     точність відповідей 97,6%
 
 Шлях сюди, по кроках:
@@ -37,6 +37,7 @@
 | + `unlock-stress-homographs.py` | 85,8% | 28,4% | 42,0% | 2,2% | 12,0% |
 | + мала літера на початку речення | 85,8% | 28,3% | 42,0% | 2,2% | 12,0% |
 | + відмінок із сусіднього слова | 86,0% | 29,1% | 44,1% | 2,1% | 11,8% |
+| + згода прикметника з іменником | 86,4% | 30,5% | 46,9% | 2,1% | 11,5% |
 
 Мала літера на початку речення в цій таблиці не видно, бо вона зачіпає десять
 слів на 9 455: сім виправляє («Сере́д них» → «Се́ред них», «Ме́ні» → «Мені́»,
@@ -61,6 +62,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 BENCHMARK = ROOT / "Scripts/uk-stress-benchmark.csv"
 DICTIONARY = ROOT / "Sources/Resources/uk-stress.bin"
 CASES = ROOT / "Sources/Resources/uk-homograph-cases.txt"
+ADJECTIVES = ROOT / "Sources/Resources/uk-adjective-nouns.txt"
 
 VOWELS = set("аеєиіїоуюя")
 # Акут і «+» мусять входити в слово явно: за Unicode вони не літери, тож
@@ -71,29 +73,34 @@ WORD_CHARACTERS = "+-'’́"
 
 def words(text):
     """Слова речення разом зі знаками наголосу."""
-    return [token for token, _, _ in tokens(text)]
+    return [token for token, _, _, _ in tokens(text)]
 
 
 def tokens(text):
     """Слова разом із тим, що для наголосу важить не менше за саме слово.
 
-    Повертає трійки: слово, чи стоїть воно на початку речення, і попереднє
-    слово, якщо між ними лише пробіли. Перше потрібне великій літері (на
-    початку речення вона нічого не означає), друге — омографам відмінка.
-    Дзеркало того, що робить `PiperTokenizer.marked`.
+    Повертає четвірки: слово, чи стоїть воно на початку речення, попереднє
+    слово й наступне — обидва лише тоді, коли між ними сама білизна. Початок
+    речення потрібен великій літері (там вона нічого не означає), попереднє
+    слово — омографам відмінка, наступне — омографам «прикметник ⟷ іменник».
+    За комою чи тире починається інша частина речення, і сусід там уже не
+    сусід. Дзеркало того, що робить `PiperTokenizer.marked`.
     """
     found, current = [], ""
-    sentence_start, previous = True, None
+    sentence_start, previous, joined = True, None, True
 
     def flush():
-        nonlocal current, sentence_start, previous
+        nonlocal current, sentence_start, previous, joined
         word = current.strip("-'’")
         current = ""
         if not any(character.isalpha() for character in word):
             return
-        found.append((word, sentence_start, previous))
+        if joined and found:
+            found[-1][3] = word
+        found.append([word, sentence_start, previous, ""])
         sentence_start = False
         previous = word
+        joined = True
 
     for character in text:
         if character.isalpha() or character in WORD_CHARACTERS:
@@ -101,12 +108,13 @@ def tokens(text):
             continue
         flush()
         if not character.isspace():
-            # Розділовий знак — і сусід уже не сусід.
+            # Розділовий знак — і сусід уже не сусід, ні той, ні той.
             previous = None
+            joined = False
         if character in ".!?…:;":
             sentence_start = True
     flush()
-    return found
+    return [tuple(row) for row in found]
 
 
 def split_stress(token):
@@ -234,6 +242,90 @@ def load_cases(path):
     return out
 
 
+# Згода з наступним словом — дзеркало `AdjectiveAgreement.swift`. Таблиці
+# мусять бути однакові: бенчмарк міряє застосунок, а не свою копію правила.
+CONSONANTS = "бвгґджзйклмнпрстфхцчшщь"
+
+# Закінчення прикметника → чим може закінчуватись іменник, якого він
+# означає. "" значить «приголосний або нульове закінчення».
+AGREEMENT = (
+    ("ього", ("а", "я", "у", "ю")),
+    ("ого", ("а", "я", "у", "ю")),
+    ("ьому", ("ові", "еві", "єві", "у", "ю", "і", "ї")),
+    ("ому", ("ові", "еві", "єві", "у", "ю", "і", "ї")),
+    ("ьої", ("и", "і", "ї")),
+    ("ої", ("и", "і", "ї")),
+    ("ою", ("ою", "ею", "ю")),
+    ("ею", ("ою", "ею", "ю")),
+    ("ими", ("ами", "ями", "ми")),
+    ("іми", ("ами", "ями", "ми")),
+    ("их", ("ів", "їв", "ей", "ах", "ях", "")),
+    ("іх", ("ів", "їв", "ей", "ах", "ях", "")),
+    ("им", ("ом", "ем", "єм", "ям", "ам")),
+    ("ім", ("ом", "ем", "єм", "ям", "ам")),
+    ("ий", ("", "о", "а")),
+    ("ій", ("", "о", "а")),
+    ("ї", ("и", "і", "ї", "а", "я")),
+    ("і", ("и", "і", "ї", "а", "я")),
+    ("е", ("о", "е", "я")),
+    ("є", ("о", "е", "я")),
+    ("у", ("у", "ю", "")),
+    ("ю", ("у", "ю", "")),
+    ("а", ("а", "я", "")),
+    ("я", ("а", "я", "")),
+)
+
+# Присвійні прикметники: «автор+ів собака», «матер+ин дім». Закінчення в них
+# нульове, тож до таблиці вище вони не підходять, а сплутати їх є з чим:
+# «-ів» це ще й родовий множини іменника.
+POSSESSIVE = ("ів", "їв", "ин", "ін")
+
+# Закінчення, які видають прикметник: слово з таким не буває головним
+# іменником сполуки.
+ADJECTIVE_ENDINGS = ("ого", "ої", "ому", "ий", "ій", "им", "ім", "их", "іх",
+                     "ими", "іми", "ою", "ею")
+
+# Службові слова: іменником не бувають, згоди з ними немає.
+FUNCTION_WORDS = set("""
+а аби але б би бо в вам вас вже ви від все вона вони воно ж з за же й коли
+крім ледве мене мені між на навіть над не ні ну о об од окрім от отже перед
+під після по при про та так також те тебе ти то тож тощо у хоч хоча це цей
+через чи що щоб як якби якщо я ще його її їм їх нам нас
+""".split())
+
+
+def agrees(adjective, following):
+    """Чи може `following` бути іменником, якого означає `adjective`."""
+    if not following or following in FUNCTION_WORDS:
+        return False
+    if adjective.endswith(POSSESSIVE):
+        if following.endswith(ADJECTIVE_ENDINGS):
+            return False
+        return following[-1] in CONSONANTS or following.endswith(("а", "о", "я"))
+    for ending, allowed in AGREEMENT:
+        if adjective.endswith(ending):
+            return any(
+                (following[-1] in CONSONANTS) if one == "" else following.endswith(one)
+                for one in allowed
+            )
+    return False
+
+
+def load_adjective_nouns(path):
+    """`uk-adjective-nouns.txt` → {форма: (прикметник, іменник)}."""
+    if not path.exists():
+        return {}
+    out = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        columns = line.split("\t")
+        if len(columns) != 3:
+            continue
+        out[columns[0]] = ((int(columns[1]),), (int(columns[2]),))
+    return out
+
+
 def main():
     if not BENCHMARK.exists():
         sys.exit(f"Немає еталона {BENCHMARK}")
@@ -242,6 +334,7 @@ def main():
 
     forms = load_dictionary(DICTIONARY)
     cases = load_cases(CASES)
+    adjectives = load_adjective_nouns(ADJECTIVES)
     sentences = [
         unicodedata.normalize("NFC", row["StressedSentence"])
         for row in csv.DictReader(BENCHMARK.open(encoding="utf-8"))
@@ -264,7 +357,8 @@ def main():
 
     for sentence in sentences:
         clean, counted = True, False
-        for token, at_sentence_start, previous in tokens(sentence):
+        for token, at_sentence_start, previous, after in tokens(sentence):
+            following = plain(after)
             word, gold = split_stress(token)
             if syllables(word) < 2 or not gold:
                 continue
@@ -285,6 +379,11 @@ def main():
                     if kind:
                         ours = pair[kind]
                         tally["за сусідом"] += 1
+            if ours is None:
+                pair = adjectives.get(plain(word))
+                if pair:
+                    ours = pair[0] if agrees(plain(word), following) else pair[1]
+                    tally["за згодою"] += 1
             if ours is None:
                 ours = lookup(forms, word, at_sentence_start)
             if ours is None:
@@ -324,7 +423,11 @@ def main():
     print(f"  точність серед відповідей  {share(tally['точно'], tally['відповів'])}")
     print(
         f"  з них вирішив сусід        {share(tally['за сусідом'], total)}"
-        f"   ({tally['за сусідом']} слів, омографи відмінка)\n"
+        f"   ({tally['за сусідом']} слів, омографи відмінка)"
+    )
+    print(
+        f"  з них вирішила згода       {share(tally['за згодою'], total)}"
+        f"   ({tally['за згодою']} слів, прикметник ⟷ іменник)\n"
     )
     for group in ("двозначні", "однозначні"):
         print(

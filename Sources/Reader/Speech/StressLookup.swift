@@ -37,6 +37,11 @@ final class StressLookup {
     /// прочитання з двох, а сусіднє слово інколи знає, котре.
     private let cases: HomographCases?
 
+    /// Омографи, де те саме написання — то прикметник, то іменник. Стоїть
+    /// одразу за відмінковими: там вирішує попереднє слово, тут наступне, а
+    /// словник у таких формах знає щонайбільше одне прочитання з двох.
+    private let adjectives: AdjectiveAgreement?
+
     /// Чи є вбудований словник у застосунку.
     ///
     /// Без нього читається без наголосів, окрім виправлених читачем: ресурс
@@ -46,15 +51,22 @@ final class StressLookup {
     init(
         user: UserStressDictionary,
         bundled: StressDictionary?,
-        cases: HomographCases? = nil
+        cases: HomographCases? = nil,
+        adjectives: AdjectiveAgreement? = nil
     ) {
         self.user = user
         self.bundled = bundled
         self.cases = cases
+        self.adjectives = adjectives
     }
 
     static func standard() -> StressLookup {
-        StressLookup(user: .inApplicationSupport(), bundled: .bundled(), cases: .bundled())
+        StressLookup(
+            user: .inApplicationSupport(),
+            bundled: .bundled(),
+            cases: .bundled(),
+            adjectives: .bundled()
+        )
     }
 
     /// Наголоси слова, або `nil`, якщо його не знає ні читач, ні словник.
@@ -66,26 +78,39 @@ final class StressLookup {
     /// лише там, де справді нема чого сказати.
     ///
     /// `previous` — слово, яке стоїть безпосередньо перед цим, і потрібне
-    /// воно лише омографам відмінка (`HomographCases`). `atSentenceStart`
+    /// воно омографам відмінка (`HomographCases`). `following` — слово одразу
+    /// після, і потрібне воно омографам «прикметник ⟷ іменник»
+    /// (`AdjectiveAgreement`). Обидва лише через пробіл: за комою починається
+    /// інша частина речення, і сусід там уже не сусід. `atSentenceStart`
     /// каже, що велика літера тут нічого не означає.
     func stresses(
         for word: String,
         after previous: String? = nil,
+        before following: String? = nil,
         atSentenceStart: Bool = false
     ) -> [Int]? {
-        resolve(word, after: previous, atSentenceStart: atSentenceStart)?.positions
+        resolve(
+            word,
+            after: previous,
+            before: following,
+            atSentenceStart: atSentenceStart
+        )?.positions
     }
 
     /// Те саме, але з джерелом: вікно правок показує, що вже виправлено.
     func resolve(
         _ word: String,
         after previous: String? = nil,
+        before following: String? = nil,
         atSentenceStart: Bool = false
     ) -> (positions: [Int], source: Source)? {
         if let positions = user.stresses(for: word) {
             return (positions, .user)
         }
         if let positions = cases?.positions(for: word, after: previous) {
+            return (positions, .bundled)
+        }
+        if let positions = adjectives?.positions(for: word, before: following) {
             return (positions, .bundled)
         }
         if let positions = bundled?.stresses(for: word, atSentenceStart: atSentenceStart) {

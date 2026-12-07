@@ -103,3 +103,60 @@ struct HomographCasesTests {
         #expect(HomographCases(contentsOf: url) == nil)
     }
 }
+
+/// Омографи «прикметник ⟷ іменник»: вирішує наступне слово.
+@Suite("Згода прикметника з іменником")
+struct AdjectiveAgreementTests {
+    private func table() throws -> AdjectiveAgreement {
+        try #require(
+            AdjectiveAgreement.bundled(),
+            "uk-adjective-nouns.txt не потрапив у застосунок"
+        )
+    }
+
+    @Test("«сиру землю» читається інакше, ніж «кусок сиру»")
+    func cheeseOrDampEarth() throws {
+        let agreement = try table()
+        // с-и-р-у: іменник наголошує «и» (2), прикметник «у» (4).
+        #expect(agreement.positions(for: "сиру", before: "землю") == [4])
+        #expect(agreement.positions(for: "сиру", before: "воду") == [4])
+        #expect(agreement.positions(for: "сиру", before: nil) == [2])
+        #expect(agreement.positions(for: "сиру", before: "і") == [2])
+    }
+
+    @Test("велика літера й акут із книжки не ховають форму")
+    func caseAndAcuteDoNotHide() throws {
+        let agreement = try table()
+        #expect(agreement.positions(for: "Сиру", before: "землю") == [4])
+        #expect(agreement.positions(for: "си\u{0301}ру", before: "землю") == [4])
+    }
+
+    @Test("слово не з цього класу лишається словникові")
+    func unknownWordStaysSilent() throws {
+        let agreement = try table()
+        #expect(agreement.positions(for: "книжка", before: "лежить") == nil)
+    }
+
+    @Test("службове слово поруч згоди не дає")
+    func functionWordIsNoNoun() {
+        #expect(!AdjectiveAgreement.agrees("святу", with: "на"))
+        #expect(!AdjectiveAgreement.agrees("святу", with: "і"))
+        #expect(AdjectiveAgreement.agrees("святу", with: "істину"))
+    }
+
+    @Test("закінчення прикметника вирішує, що саме може стояти поруч")
+    func endingsAgree() {
+        // Множина: іменник на «-и», «-і», «-ї», «-а», «-я».
+        #expect(AdjectiveAgreement.agrees("гарячі", with: "гази"))
+        #expect(AdjectiveAgreement.agrees("спиртові", with: "напої"))
+        #expect(!AdjectiveAgreement.agrees("молоді", with: "швидко"))
+        // Родовий жіночого: іменник на «-и», «-і», «-ї».
+        #expect(AdjectiveAgreement.agrees("чистої", with: "музики"))
+        #expect(!AdjectiveAgreement.agrees("чистої", with: "лежить"))
+        // Середній рід: іменник на «-о», «-е», «-я».
+        #expect(AdjectiveAgreement.agrees("рідне", with: "місто"))
+        // Присвійний: «авторів собака», але не «з авторів києво-печерського».
+        #expect(AdjectiveAgreement.agrees("авторів", with: "собака"))
+        #expect(!AdjectiveAgreement.agrees("авторів", with: "києво-печерського"))
+    }
+}
