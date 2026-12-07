@@ -39,18 +39,26 @@ struct NavigatorIntegrationTests {
         return window
     }
 
-    /// Піднімає навігатор у вікні й чекає, доки з'явиться перша позиція.
+    /// Піднімає навігатор у вікні й чекає, доки читалка стане готовою.
     ///
-    /// Увага: після відновлення (`restoringTo`) `currentLocation` не `nil` від
-    /// самого початку — Readium виставляє її з `initialLocation` в `init`. Тож
-    /// ця перевірка не доводить, що книга відкрилась.
+    /// Готовність — та сама, якої застосунок чекає перед гортанням
+    /// (`ReaderHostViewController.waitUntilReady`): прийшов viewport,
+    /// відновлення завершилось, перший розворот показано.
+    ///
+    /// Раніше тут чекали на `navigator.currentLocation != nil`, і цього мало
+    /// з двох причин. Після відновлення (`restoringTo`) позиція не `nil` від
+    /// самого початку — Readium виставляє її з `initialLocation` в `init`. А
+    /// без відновлення вона з'являється ще до початкової прокрутки, тож тест
+    /// керував навігатором саме у вікні, описаному в
+    /// `pageTurnSurvivesRestore`: усе, що зробити до прокрутки, вона
+    /// перекриває. Застосунок у цю мить гортати не дає, тест — давав.
     ///
     /// `beforeShow` — щоб підписатися на події до того, як вікно з'явилось: без
     /// відновлення перша подія приходить ще всередині очікування нижче, і
     /// обробник, поставлений після повернення, її б не побачив.
     private func makeReader(
         restoringTo restored: Locator? = nil,
-        waitsForPosition: Bool = true,
+        waitsUntilReady: Bool = true,
         beforeShow: (ReaderHostViewController) -> Void = { _ in }
     ) async throws -> (host: ReaderHostViewController, window: UIWindow) {
         let opened = try await ReadiumPublicationService()
@@ -75,10 +83,11 @@ struct NavigatorIntegrationTests {
         window.rootViewController = host
         window.makeKeyAndVisible()
 
-        if waitsForPosition {
-            try await waitUntil("навігатор віддав першу позицію") {
-                navigator.currentLocation != nil
-            }
+        if waitsUntilReady {
+            try #require(
+                await host.waitUntilReady(),
+                "читалка не стала готовою до гортання"
+            )
         }
 
         return (host, window)
@@ -169,7 +178,7 @@ struct NavigatorIntegrationTests {
         let log = ViewportLog(target: target)
         var turned = false
         var turnResult: Bool?
-        let (_, window) = try await makeReader(restoringTo: restored, waitsForPosition: false) { host in
+        let (_, window) = try await makeReader(restoringTo: restored, waitsUntilReady: false) { host in
             host.onViewportChange = { [unowned host] viewport in
                 guard let viewport else { return }
                 log.record(viewport)
@@ -201,7 +210,7 @@ struct NavigatorIntegrationTests {
         let target = try #require(restored.locations.totalProgression)
 
         let log = ViewportLog(target: target)
-        let (host, window) = try await makeReader(restoringTo: restored, waitsForPosition: false) { host in
+        let (host, window) = try await makeReader(restoringTo: restored, waitsUntilReady: false) { host in
             host.onViewportChange = { viewport in
                 if let viewport { log.record(viewport) }
             }
@@ -230,7 +239,7 @@ struct NavigatorIntegrationTests {
         defer { ReadingPositionStore.forget(bookURL) }
 
         var reachedRestored = false
-        let (_, window) = try await makeReader(restoringTo: restored, waitsForPosition: false) { host in
+        let (_, window) = try await makeReader(restoringTo: restored, waitsUntilReady: false) { host in
             host.onViewportChange = { viewport in
                 if let viewport, abs(viewport.progression.lowerBound - target) < 0.02 {
                     reachedRestored = true
@@ -257,29 +266,57 @@ struct NavigatorIntegrationTests {
         #expect(lowest > 0.5, "у сховищі побувала проміжна позиція \(lowest) замість \(target)")
     }
 
+    /// Міряємо `locations.position`, а не частку книги.
+    ///
+    /// Гортання назад через межу ресурсу веде Readium на **кінець**
+    /// попереднього: `PaginationView.setCurrentIndex` бере `.end`, коли новий
+    /// індекс на одиницю менший. Обкладинка цієї книги — одна сторінка, тож
+    /// «кінець» і «початок» у неї та сама сторінка, але звітує про неї
+    /// навігатор по-різному. Виміряно на незмінному коді дві відповіді на той
+    /// самий goBackward:
+    /// - `progression 0.0`, `totalProgression 0.0`;
+    /// - `progression 1.0`, `totalProgression 0.00833` — кінець обкладинки.
+    ///
+    /// Різниця в тому, чи встиг webview повідомити свій діапазон (0…1, одна
+    /// повна сторінка) до прокрутки «в кінець», чи остання подія описала саму
+    /// прокрутку (1…1). Умова «частка не більша за початкову» другий варіант
+    /// не приймає, і тест падав по таймауту — зміряно чотири падіння з
+    /// дванадцяти прогонів наодинці, хоч на екрані щоразу була обкладинка.
+    ///
+    /// `locations.position` в обох випадках однакова: обкладинка — позиція 1,
+    /// `nav.xhtml` — 2. Позиції не залежать від верстки, і саме ними
+    /// застосунок рахує «сторінка N з M», тож перевіряємо їх, а на додачу —
+    /// що повернулись у той самий ресурс.
     @Test("goForward просуває позицію, goBackward повертає")
     func pageTurning() async throws {
         let (host, _) = try await makeReader()
         let navigator = host.navigator
 
         let start = try #require(navigator.currentLocation)
-        let startProgression = start.locations.totalProgression ?? 0
+        let startPosition = try #require(
+            start.locations.position,
+            "навігатор не віддав позицію — книга без переліку позицій?"
+        )
 
         #expect(await navigator.goForward(options: NavigatorGoOptions()))
         try await waitUntil("позиція зросла після goForward") {
-            (navigator.currentLocation?.locations.totalProgression ?? 0) > startProgression
+            (navigator.currentLocation?.locations.position ?? 0) > startPosition
         }
 
-        let afterForward = try #require(navigator.currentLocation?.locations.totalProgression)
-        #expect(afterForward > startProgression)
+        let afterForward = try #require(navigator.currentLocation?.locations.position)
+        #expect(afterForward > startPosition)
 
         #expect(await navigator.goBackward(options: NavigatorGoOptions()))
         try await waitUntil("позиція повернулась після goBackward") {
-            (navigator.currentLocation?.locations.totalProgression ?? 1) <= startProgression
+            (navigator.currentLocation?.locations.position ?? .max) <= startPosition
         }
 
-        let afterBack = try #require(navigator.currentLocation?.locations.totalProgression)
-        #expect(afterBack <= startProgression)
+        let afterBack = try #require(navigator.currentLocation)
+        #expect(afterBack.locations.position == startPosition)
+        #expect(
+            afterBack.href.string == start.href.string,
+            "повернулись в інший ресурс: \(afterBack.href.string) замість \(start.href.string)"
+        )
     }
 
     @Test("locationDidChange повідомляє хост про зміну позиції")
