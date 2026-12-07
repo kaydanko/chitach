@@ -324,6 +324,25 @@ struct NavigatorIntegrationTests {
             ) ?? false
         }
     }
+
+    /// Чорний екран замість книги — це застряглий накривний шар.
+    ///
+    /// Прибирала його подія про новий viewport, а перемотування, що стало на
+    /// ту саму сторінку, такої події не дає. Тому шар мусить гаснути сам, і
+    /// перевіряти це треба без жодної події: кличемо показ напряму й більше
+    /// не робимо нічого.
+    @Test("накривний шар гасне сам, без жодної події")
+    func loadingCoverExpiresOnItsOwn() async throws {
+        let (host, _) = try await makeReader()
+
+        host.showLoadingCover(for: .milliseconds(333))
+        #expect(host.isLoadingCoverVisible, "шар не з'явився")
+
+        try await waitUntil("шар зник сам", timeout: .seconds(2)) {
+            !host.isLoadingCoverVisible
+        }
+        #expect(!host.isLoadingCoverVisible)
+    }
 }
 
 private final class BundleToken {}

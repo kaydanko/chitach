@@ -341,8 +341,13 @@ final class ReaderHostViewController: UIViewController {
     /// Саме під час переходу, а не постійно: обхід ієрархії на кожному
     /// проході верстки колись уже лишав сторінку зсунутою посеред анімації
     /// гортання. Переходи зі смуги та змісту неанімовані, тож тут безпечно.
-    private func paintBackdropWhileLoading(for duration: Duration = .milliseconds(400)) {
-        showLoadingCover()
+    ///
+    /// `duration` — це і скільки повторювати, і скільки житиме накривний
+    /// шар: обидва тут про одне й те саме, про проміжок, коли сторінки ще
+    /// немає. Третина секунди за замовчуванням. Відкриття книги просить
+    /// більше й просить явно.
+    private func paintBackdropWhileLoading(for duration: Duration = .milliseconds(333)) {
+        showLoadingCover(for: duration)
         enforceWebViewBackdrop()
 
         Task { [weak self] in
@@ -420,12 +425,35 @@ final class ReaderHostViewController: UIViewController {
         loadingCover.superview != nil && loadingCover.alpha > 0.01
     }
 
-    private func showLoadingCover() {
+    /// Відлік, по якому шар гасне сам.
+    private var coverExpiry: Task<Void, Never>?
+
+    /// Накриває читалку — і одразу призначає шарові строк.
+    ///
+    /// Строк призначається при створенні, а не окремою командою, і це
+    /// головне тут. Прибирав шар `hideLoadingCover`, а його кликала подія
+    /// про новий viewport від навігатора. Події може не бути: перемотування
+    /// смугою, що стало на ту саму сторінку, навігаторові нічого не міняє,
+    /// тож і повідомляти нема про що — а шар лишався назавжди, і замість
+    /// книги людина бачила чорний екран. Тепер шар смертний від народження:
+    /// подія його лише поквапить.
+    ///
+    /// Не `private` навмисно: довести, що шар гасне сам, можна лише покликавши
+    /// це напряму. Через штатний перехід не доведеш — там його прибрала б
+    /// саме та подія, на яку ми більше не покладаємось.
+    func showLoadingCover(for lifetime: Duration) {
         loadingCover.frame = view.bounds
         view.addSubview(loadingCover)
         view.bringSubviewToFront(loadingCover)
         loadingCover.layer.removeAllAnimations()
         loadingCover.alpha = 1
+
+        coverExpiry?.cancel()
+        coverExpiry = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: lifetime)
+            guard !Task.isCancelled, let self else { return }
+            hideLoadingCover()
+        }
     }
 
     /// Прибирає шар, коли сторінку вже розкладено.
@@ -434,6 +462,8 @@ final class ReaderHostViewController: UIViewController {
     /// коли WebKit домальовує сторінку. Різкий зріз лишав би шанс побачити
     /// недомальоване.
     private func hideLoadingCover() {
+        coverExpiry?.cancel()
+        coverExpiry = nil
         guard loadingCover.alpha > 0 else { return }
         UIView.animate(withDuration: 0.18) {
             self.loadingCover.alpha = 0
