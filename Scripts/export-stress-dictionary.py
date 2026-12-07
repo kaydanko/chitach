@@ -17,7 +17,7 @@
 розбираємо. Саме тут у застосунку вступає словник користувача: що голос
 прочитав не так, те читач виправляє сам.
 
-Винятків два, і обидва читаються останніми, без фільтра двозначності.
+Винятків три, і всі читаються останніми, без фільтра двозначності.
 
 `Scripts/uk-stress-variants.txt`: 16 267 форм, які сам список омографів не
 вважає двозначними — теги прочитань у них однакові, тобто це одна форма з
@@ -30,6 +30,15 @@
 діє — ці форми омографи за визначенням. Правило відбору див. у шапці
 `mine-stress-corpus.py`: підтверджені двома незалежними ознаками.
 
+`Scripts/uk-stress-unlocked.txt`: 1 583 форми зі списку омографів, яким
+MIT-словник `uk_stress_repo.txt` дає рівно один наголос. Нащо: зміряно, що на
+цих самих формах модель, коли ми мовчимо, вгадує 42% випадків, а MIT-словник
+дає 78%. Деталі заміру — у шапці `unlock-stress-homographs.py`.
+
+Окремо від джерел стоїть `Scripts/uk-stress-fixes.txt` — адресні виправлення,
+знайдені бенчмарком. Він читається **після** всього й **перебиває**: це
+єдиний файл у збірці, який не додає форму, а виправляє її.
+
 Запускається вручну, коли словник оновили: він оновлюється разом із версією
 застосунку (див. PLAN-TTS.md), а не сам собою. Застосунок нічого не тягне з
 мережі — на екрані підтримки написано «без збору даних».
@@ -37,7 +46,7 @@
     ~/proj/myVoiceGenerator/.venv/bin/python Scripts/permissive-stress-dict.py
     Scripts/export-stress-dictionary.py [--source ШЛЯХ] [--extra ШЛЯХ ...]
                                         [--ambiguous ШЛЯХ] [--settled ШЛЯХ]
-                                        [--out ШЛЯХ]
+                                        [--fixes ШЛЯХ] [--out ШЛЯХ]
 
 Вихід — `Sources/Resources/uk-stress.bin.xz`, його й комітимо. Розпаковує
 його `Scripts/unpack-stress-dictionary.py` під час збірки: у git лежить 1,7 МБ,
@@ -128,13 +137,17 @@ def read_sources(
     extras: list[pathlib.Path],
     ambiguous: frozenset[str] = frozenset(),
     settled: tuple[pathlib.Path, ...] = (),
+    fixes: pathlib.Path | None = None,
 ) -> list[tuple[str, tuple[int, ...]]]:
-    """Основне джерело, тоді дозвільні, тоді вернені омографи.
+    """Основне джерело, тоді дозвільні, тоді вернені омографи, тоді виправлення.
 
     Порядок важить: якби дозвільні джерела читалися перед основним, вони
     перебивали б його там, де він має рацію, а зміряна точність 99,61% саме
     в нього. Вернені омографи читаються останніми й без фільтра двозначності:
     вони в тому списку й стоять, тому інакше не доїхали б.
+
+    Виправлення — єдине джерело з правом перебивати. Решта лише додає форми,
+    яких ще немає; воно міняє наголос тим, що вже приїхали.
     """
     entries: dict[str, tuple[int, ...]] = {}
     read_into(entries, primary, ambiguous)
@@ -146,6 +159,10 @@ def read_sources(
         before = len(entries)
         read_into(entries, path)
         print(f"    з них нових: {len(entries) - before}")
+    if fixes is not None:
+        before = len(entries)
+        read_into(entries, fixes, replace=True)
+        print(f"    з них нових: {len(entries) - before}, решта виправлено")
     return sorted(entries.items())
 
 
@@ -153,6 +170,7 @@ def read_into(
     entries: dict[str, tuple[int, ...]],
     path: pathlib.Path,
     ambiguous: frozenset[str] = frozenset(),
+    replace: bool = False,
 ) -> None:
     skipped_junk = skipped_phrase = skipped_unstressed = skipped_double = 0
     skipped_ambiguous = 0
@@ -193,7 +211,10 @@ def read_into(
             skipped_double += 1
             continue
         added += 1
-        entries.setdefault(form, positions)
+        if replace:
+            entries[form] = positions
+        else:
+            entries.setdefault(form, positions)
 
     print(
         f"  {path.name}: прочитано {added} форм; "
@@ -305,8 +326,15 @@ def main() -> None:
         default=[
             root / "Scripts/uk-stress-homographs.txt",
             root / "Scripts/uk-stress-variants.txt",
+            root / "Scripts/uk-stress-unlocked.txt",
         ],
         help="омографи, де наголос не вагається; читаються без фільтра",
+    )
+    parser.add_argument(
+        "--fixes",
+        type=pathlib.Path,
+        default=root / "Scripts/uk-stress-fixes.txt",
+        help="адресні виправлення; читаються останніми й перебивають",
     )
     parser.add_argument(
         "--out", type=pathlib.Path, default=root / "Sources/Resources/uk-stress.bin.xz"
@@ -338,7 +366,9 @@ def main() -> None:
     print("Вернені омографи:")
     for path in args.settled:
         print(f"  {path}")
-    entries = read_sources(args.source, args.extra, ambiguous, args.settled)
+    fixes = args.fixes if args.fixes and args.fixes.exists() else None
+    print(f"Виправлення: {fixes or 'немає'}")
+    entries = read_sources(args.source, args.extra, ambiguous, args.settled, fixes)
     print(f"  разом {len(entries)} форм")
     blob = pack(entries)
     squeezed = lzma.compress(blob, preset=9 | lzma.PRESET_EXTREME)

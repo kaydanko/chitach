@@ -55,21 +55,49 @@ struct StressDictionaryTests {
         #expect(stress.stresses(for: "крока") == [3])
     }
 
-    @Test("Де наголос вирішує контекст, словник мовчить")
+    @Test("Де наголос вирішує контекст і сказати нечого, словник мовчить")
     func ambiguousFormsAreAbsent() throws {
         let stress = try dictionary()
         // `ноги` це або но́ги, або ноги́, і вибрати можна лише з речення.
-        // Такі форми перелічує `uk_homographs.txt` злитого проєкту — 63 478
-        // штук, — і вони не їдуть у словник із жодного джерела: словник, що
-        // вимовляє слово хибно з повною впевненістю, гірший за словник, який
-        // мовчить. Та сама причина, через яку відкидаємо форми з двома
-        // наголосами на одне слово.
-        //
-        // Ціна зміряна: на «Intermezzo» це 4 відсоткові пункти покриття.
-        // Саме ці місця й виправляє словник читача (`UserStressTests`).
-        for word in ["ноги", "руки", "поля", "самі", "мого", "слова", "води"] {
+        // Такі форми перелічує `uk_homographs.txt` злитого проєкту, і в
+        // словник вони їдуть лише там, де є стороннє свідчення, котре з двох
+        // читань тут живе (`Scripts/unlock-stress-homographs.py`). Де його
+        // немає — ні MIT-словника, ні корпусу — словник і далі мовчить.
+        for word in ["ноги", "руки", "зелені", "копає"] {
             #expect(stress.stresses(for: word) == nil, "«\(word)» має бути відсутнє")
         }
+    }
+
+    @Test("Омографи, про які є стороннє свідчення, вернені")
+    func unlockedHomographs() throws {
+        let stress = try dictionary()
+        // `Scripts/uk-stress-unlocked.txt` — четверте джерело, з 7 грудня
+        // 2026. Нащо воно взагалі: мовчання не означає тиші, бо наголос тоді
+        // ставить модель, і зміряно, що на цих самих формах вона вгадує 42%
+        // випадків проти 78% у MIT-словника. Тобто обережність виходила
+        // гіршим із двох здогадів.
+        //
+        // Це найчастіші пропуски на «Intermezzo»: 106 слів із 284, на яких
+        // словник там мовчав.
+        #expect(stress.stresses(for: "поля") == [2])
+        #expect(stress.stresses(for: "самі") == [4])
+        #expect(stress.stresses(for: "мого") == [4])
+        #expect(stress.stresses(for: "стежки") == [3])
+        #expect(stress.stresses(for: "яка") == [3])
+    }
+
+    @Test("Помилки, знайдені бенчмарком, виправлені адресно")
+    func benchmarkFixes() throws {
+        let stress = try dictionary()
+        // `Scripts/uk-stress-fixes.txt` — єдине джерело з правом перебивати.
+        // Ці три леми приїхали з `uk-stress-variants.txt` із наголосом
+        // першого прочитання списку омографів, а перше там хибне: норма —
+        // основни́й, використа́ння, зв'язо́к.
+        #expect(stress.stresses(for: "основний") == [7])
+        #expect(stress.stresses(for: "основної") == [7])
+        #expect(stress.stresses(for: "використанням") == [9])
+        #expect(stress.stresses(for: "зв'язок") == [6])
+        #expect(stress.stresses(for: "зв'язків") == [7])
     }
 
     @Test("Дефісна сполука — це кілька слів, по наголосу на кожне")
@@ -103,6 +131,23 @@ struct StressDictionaryTests {
         #expect(stress.stresses(for: "Столи") == stress.stresses(for: "столи"))
     }
 
+    @Test("На початку речення велика літера не віддає слово власній назві")
+    func sentenceStartPrefersCommonWord() throws {
+        let stress = try dictionary()
+        // Регістр у словнику значущий, і це корисно всередині речення. Але
+        // на початку речення з великої літери стоїть будь-яке слово, і тоді
+        // топонім «Сере́д» забирав наголос у прийменника «се́ред»: «Серед
+        // них» читалося «Сере́д них». Таких збігів у словнику 5 405.
+        #expect(stress.stresses(for: "Серед") == [4])
+        #expect(stress.stresses(for: "Серед", atSentenceStart: true) == [2])
+        #expect(stress.stresses(for: "серед") == [2])
+        // Слово без такого збігу від цього не змінюється.
+        #expect(
+            stress.stresses(for: "Столи", atSentenceStart: true)
+                == stress.stresses(for: "Столи")
+        )
+    }
+
     @Test("Апостроф у книзі буває не той, що в словнику")
     func apostrophes() throws {
         let stress = try dictionary()
@@ -116,9 +161,9 @@ struct StressDictionaryTests {
     func unknown() throws {
         let stress = try dictionary()
         #expect(stress.stresses(for: "абракадабрський") == nil)
-        // Омографи навмисно не в цьому словнику: за́мок чи замо́к вирішує
-        // речення, а не слово.
-        #expect(stress.stresses(for: "замок") == nil)
+        // Омограф без стороннього свідчення теж лишається невідомим: «ноги»
+        // це або но́ги, або ноги́, і ні MIT-словник, ні корпус не кажуть,
+        // котре частіше.
         #expect(stress.stresses(for: "ноги") == nil)
         // А от «поми́лка» тут є, і з 6 грудня 2026 навмисно: у списку
         // омографів вона стояла з однаковими тегами з обох боків, тобто як
