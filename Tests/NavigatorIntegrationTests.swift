@@ -364,6 +364,89 @@ struct NavigatorIntegrationTests {
         }
         #expect(!host.isLoadingCoverVisible)
     }
+
+    /// Чи був шар хоч на мить, доки тривало перемотування.
+    ///
+    /// Саме «хоч на мить»: після перемотування він зникне сам, тож вимірювати
+    /// треба під час, а не після.
+    private func watchForCover(
+        _ host: ReaderHostViewController,
+        samples: Int = 60
+    ) -> Task<Bool, Never> {
+        Task { @MainActor in
+            var seen = false
+            for _ in 0 ..< samples {
+                if host.isLoadingCoverVisible { seen = true }
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            return seen
+        }
+    }
+
+    /// Найдальша частка книги, яка ще лежить у тому самому ресурсі.
+    private func lastProgression(
+        inResourceOf current: Locator,
+        of publication: Publication,
+        from start: Double
+    ) async -> Double? {
+        var found: Double?
+        for step in stride(from: 0.002, through: 0.04, by: 0.002) {
+            let candidate = min(start + step, 1)
+            guard let locator = await publication.locate(progression: candidate) else { continue }
+            if locator.href == current.href { found = candidate }
+        }
+        return found
+    }
+
+    /// Перемотування в межах розділу тексту не ховає.
+    ///
+    /// Шар існує проти спалаху білого, а білим світить новий `WKWebView`.
+    /// Усередині того самого ресурсу нового вигляду не створюють — тест це
+    /// і перевіряє, бо на цьому тримається рішення не накривати.
+    @Test("перемотування в межах розділу не накриває читалку")
+    func scrubWithinResourceKeepsTextVisible() async throws {
+        let (host, _) = try await makeReader()
+        try await waitUntil("viewport заповнився") { host.currentViewport != nil }
+
+        let current = try #require(host.navigator.currentLocation)
+        let start = current.locations.totalProgression ?? 0
+        let target = try #require(
+            await lastProgression(
+                inResourceOf: current, of: host.navigator.publication, from: start
+            ),
+            "у фікстурі не знайшлося другої сторінки того самого ресурсу"
+        )
+
+        let webViewsBefore = host.webViewIdentities
+        let watcher = watchForCover(host)
+        host.scrub(to: target)
+        await host.finishScrubbing()
+        let sawCover = await watcher.value
+
+        #expect(!sawCover, "у межах розділу читалку все одно накрили")
+        #expect(
+            host.webViewIdentities == webViewsBefore,
+            "у межах розділу з'явився новий webview — тоді накривати таки треба"
+        )
+    }
+
+    /// А на межі розділу — накриває, і це не змінилось.
+    @Test("перемотування в інший розділ читалку накриває")
+    func scrubAcrossResourcesStillCovers() async throws {
+        let (host, _) = try await makeReader()
+        try await waitUntil("viewport заповнився") { host.currentViewport != nil }
+
+        let current = try #require(host.navigator.currentLocation)
+        let far = try #require(await host.navigator.publication.locate(progression: 0.5))
+        try #require(far.href != current.href, "0,5 книги лежить у тому самому ресурсі")
+
+        let watcher = watchForCover(host)
+        host.scrub(to: 0.5)
+        await host.finishScrubbing()
+        let sawCover = await watcher.value
+
+        #expect(sawCover, "стрибок в інший ресурс лишився без шару — буде спалах білого")
+    }
 }
 
 private final class BundleToken {}

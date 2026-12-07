@@ -325,10 +325,33 @@ final class ReaderHostViewController: UIViewController {
         guard let locator = await navigator.publication.locate(progression: clamped) else {
             return false
         }
-        paintBackdropWhileLoading()
+        if needsBackdrop(goingTo: locator) {
+            paintBackdropWhileLoading()
+        }
         return await turnPage {
             await navigator.go(to: locator, options: NavigatorGoOptions(animated: false))
         }
+    }
+
+    /// Чи накривати читалку на час цього переходу.
+    ///
+    /// Накриваємо лише там, де сторінку справді будують із нуля. Білим
+    /// світить **новий** `WKWebView`: Readium заводить його під кожен ресурс
+    /// публікації, і доки документ не намальовано, вид стоїть порожній. У
+    /// межах того самого ресурсу вид уже є, уже пофарбований і вже з
+    /// текстом — накривати там нема від чого.
+    ///
+    /// Різниця видно саме на смузі. Перемотування питає перехід десятки
+    /// разів на секунду, і шар на кожному кроці означав, що тягнеш наосліп:
+    /// замість тексту чорне, доки не відпустиш. Тепер чорне буває лише на
+    /// межі розділу — там, де інакше був би спалах білого.
+    ///
+    /// Звичайне гортання кнопками не накриває зовсім і білим не світить
+    /// навіть на межі розділів: воно анімоване, сусідній ресурс Readium
+    /// тримає завантаженим заздалегідь. З'їжджає все на стрибках.
+    private func needsBackdrop(goingTo locator: Locator) -> Bool {
+        guard let current = navigator.currentLocation?.href else { return true }
+        return locator.href != current
     }
 
     /// Фарбує webview, доки Readium збирає нову сторінку.
@@ -963,6 +986,27 @@ final class ReaderHostViewController: UIViewController {
     /// Скільки `WKWebView` зараз у ієрархії навігатора. Для діагностики.
     var transparentWebViewCount: Int {
         Self.makeTransparent(navigator.view)
+    }
+
+    /// Які саме `WKWebView` зараз у ієрархії.
+    ///
+    /// Потрібне, щоб довести головне припущення ``needsBackdrop(goingTo:)``:
+    /// у межах одного ресурсу новий вид не з'являється, отже й білому
+    /// нізвідки взятися. Самого кольору тут замало — біле малює WebKit
+    /// усередині свого шару, вище за тло `UIView`.
+    var webViewIdentities: Set<ObjectIdentifier> {
+        var found = Set<ObjectIdentifier>()
+        Self.collectWebViews(from: navigator.view, into: &found)
+        return found
+    }
+
+    private static func collectWebViews(from view: UIView, into found: inout Set<ObjectIdentifier>) {
+        if let webView = view as? WKWebView {
+            found.insert(ObjectIdentifier(webView))
+        }
+        for subview in view.subviews {
+            collectWebViews(from: subview, into: &found)
+        }
     }
 
     // MARK: - Розворот і перепагінація
