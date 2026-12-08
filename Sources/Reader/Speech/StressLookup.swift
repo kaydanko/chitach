@@ -32,9 +32,12 @@ final class StressLookup {
     let user: UserStressDictionary
     private let bundled: StressDictionary?
 
-    /// Омографи, де наголос розрізняє відмінок. Стоїть між читачем і
-    /// словником: словник на такому слові або мовчить, або знає лише одне
-    /// прочитання з двох, а сусіднє слово інколи знає, котре.
+    /// Омографи, де наголос розрізняє відмінок і число. Стоїть між читачем
+    /// і словником: словник на такому слові або мовчить, або знає лише одне
+    /// прочитання з двох, а сусіднє слово інколи знає, котре. Словник воно
+    /// при цьому питає саме — чи є в ньому «вели́кий», щоб відрізнити
+    /// прикметник «вели́кі» від іменника «бе́резі», — тож `knows` передаємо
+    /// йому звідси.
     private let cases: HomographCases?
 
     /// Омографи, де те саме написання — то прикметник, то іменник. Стоїть
@@ -107,7 +110,12 @@ final class StressLookup {
         if let positions = user.stresses(for: word) {
             return (positions, .user)
         }
-        if let positions = cases?.positions(for: word, after: previous) {
+        if let positions = cases?.positions(
+            for: word,
+            after: previous,
+            before: following,
+            knows: { bundled?.stresses(for: $0) != nil }
+        ) {
             return (positions, .bundled)
         }
         if let positions = adjectives?.positions(for: word, before: following) {

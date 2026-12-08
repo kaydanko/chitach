@@ -41,6 +41,55 @@ struct HomographCasesTests {
         #expect(cases.positions(for: "слова", after: "зберігаються") == [5])
     }
 
+    @Test("Займенник множини називає множину")
+    func pluralDeterminer() {
+        let cases = table()
+        #expect(cases.positions(for: "води", after: "ці") == [2])
+        #expect(cases.positions(for: "землі", after: "всі") == [2])
+        #expect(cases.positions(for: "слова", after: "обидва") == [5])
+        // Займенник в однині нічого не каже.
+        #expect(cases.positions(for: "води", after: "цієї") == nil)
+    }
+
+    @Test("Прикметник у множині пізнається словником, не закінченням")
+    func pluralAdjective() {
+        let cases = table()
+        // Словник знає чоловічу однину — отже прикметник, отже множина.
+        let knows: (String) -> Bool = { ["великий", "чистий", "синій"].contains($0) }
+        #expect(cases.positions(for: "води", after: "чисті", knows: knows) == [2])
+        #expect(cases.positions(for: "землі", after: "великі", knows: knows) == [2])
+        #expect(cases.positions(for: "води", after: "сині", knows: knows) == [2])
+        // А тут закінчення те саме, але це іменник у місцевому однини:
+        // «на бе́резі води́». Чоловічої однини «березий» словник не знає.
+        #expect(cases.positions(for: "води", after: "березі", knows: knows) == nil)
+        #expect(cases.positions(for: "землі", after: "поверхні", knows: knows) == nil)
+        // Без словника підказка просто мовчить, а не вгадує.
+        #expect(cases.positions(for: "води", after: "чисті") == nil)
+    }
+
+    @Test("Присудок у множині після слова називає множину")
+    func pluralPredicateAfter() {
+        let cases = table()
+        #expect(cases.positions(for: "води", after: nil, before: "течуть") == [2])
+        #expect(cases.positions(for: "землі", after: "і", before: "лежали") == [2])
+        // «були» — чотири літери, і саме для нього поріг опущено.
+        #expect(cases.positions(for: "води", after: nil, before: "були") == [2])
+        // Велика літера посеред речення — власна назва, не присудок:
+        // «прито́к води́ Во́рскли».
+        #expect(cases.positions(for: "води", after: nil, before: "Ворскли") == nil)
+        // Сполучник «коли» на «-ли» закінчується, присудком не є.
+        #expect(cases.positions(for: "води", after: nil, before: "коли") == nil)
+    }
+
+    @Test("Попереднє слово старше за наступне")
+    func previousWins() {
+        let cases = table()
+        // «одн+ого сл+ова м+ожуть»: попереднє знає відмінок, наступне лише
+        // число, і права тут перша підказка.
+        #expect(cases.positions(for: "слова", after: "одного", before: "можуть") == [3])
+        #expect(cases.positions(for: "води", after: "до", before: "течуть") == [4])
+    }
+
     @Test("Де підказки немає, відповідає словник")
     func noHint() {
         let cases = table()
