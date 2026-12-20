@@ -17,6 +17,11 @@
 розбираємо. Саме тут у застосунку вступає словник користувача: що голос
 прочитав не так, те читач виправляє сам.
 
+Регістр у тому списку значущий, і фільтр його читає — див. `Ambiguous`.
+Двозначною буває сама власна назва, тоді як загальне слово з таким самим
+написанням однозначне, і зводити обидва до нижнього регістру означало
+втратити загальне слово ні за що.
+
 Винятків три, і всі читаються останніми, без фільтра двозначності.
 
 `Scripts/uk-stress-variants.txt`: 16 267 форм, які сам список омографів не
@@ -96,6 +101,52 @@ ALLOWED = set(
 )
 
 
+class Ambiguous:
+    """Форми, де наголос вирішує речення, — з тим регістром, що в джерелі.
+
+    `uk_homographs.txt` пише ключі так, як вони трапляються, і розрізняє
+    регістр навмисне: «верби» й «Верби» стоять там двома окремими рядками, бо
+    це різні двозначності. Малий ключ — вагається саме загальне слово
+    («ноги» — но́ги й ноги́). Великий без малого двійника — вагається лише
+    власна назва («Верба» — село Ве́рба й прізвище Верба́), а загальне слово
+    при цьому однозначне: джерело дає йому рівно одне читання.
+
+    Тому звести все до нижнього регістру означало б віддати загальне слово за
+    власну назву. Так і було до 20 грудня 2026, і коштувало це 1 646 форм. У
+    словнику не стало «верба́», «вербу́», «вербі́», «вербо́ю» — лишилися самі
+    «ве́рбам», «ве́рбах», «ве́рб'я», — і не стало всієї однини «ца́рина»,
+    «ца́рини», «ца́рину», «ца́рині» при наявній множині «ца́рин», «ца́ринам»,
+    «ца́ринах». Парадигма рвалася посередині, а причина була не в наголосі, а
+    у великій літері сусіднього рядка.
+
+    Правило тепер таке. Форму не беремо, якщо вона збігається з ключем
+    літера в літеру, або якщо її нижній регістр збігається з ключем, який у
+    джерелі написано суцільно малими. Друга половина потрібна через початок
+    речення: там з великої літери стоїть будь-яке слово, тож «Ноги» — та сама
+    двозначність, що «ноги».
+
+    Чого правило свідомо не робить: воно не глушить загальне слово, коли
+    двозначна лише власна назва. Застосунок шукає слово в кількох регістрах
+    (`StressDictionary.candidates`), тож мала «верба» в словнику відповідає й
+    на «Верба». Для власної назви це здогад — але джерело й так не каже, яке з
+    двох її читань правильне, тобто вибір був між здогадом словника й здогадом
+    моделі, а він удвічі гірший (див. шапку `unlock-stress-homographs.py`).
+    Загальне ж слово дістає певність, і в прозі воно трапляється частіше.
+    """
+
+    def __init__(self, keys: list[str]) -> None:
+        self.exact = frozenset(keys)
+        # Ключі, написані в джерелі суцільно малими: вагається саме загальне
+        # слово, тож і його великий двійник на початку речення теж.
+        self.common = frozenset(key for key in keys if key == key.lower())
+
+    def __contains__(self, form: str) -> bool:
+        return form in self.exact or form.lower() in self.common
+
+    def __len__(self) -> int:
+        return len(self.exact)
+
+
 def positions_of(reading: str) -> tuple[int, ...]:
     """`р+уки` → (2,): номер самої наголошеної голосної, з одиниці.
 
@@ -135,7 +186,7 @@ def one_stress_per_word(form: str, positions: tuple[int, ...]) -> bool:
 def read_sources(
     primary: pathlib.Path,
     extras: list[pathlib.Path],
-    ambiguous: frozenset[str] = frozenset(),
+    ambiguous: Ambiguous | None = None,
     settled: tuple[pathlib.Path, ...] = (),
     fixes: pathlib.Path | None = None,
 ) -> list[tuple[str, tuple[int, ...]]]:
@@ -169,7 +220,7 @@ def read_sources(
 def read_into(
     entries: dict[str, tuple[int, ...]],
     path: pathlib.Path,
-    ambiguous: frozenset[str] = frozenset(),
+    ambiguous: Ambiguous | None = None,
     replace: bool = False,
 ) -> None:
     skipped_junk = skipped_phrase = skipped_unstressed = skipped_double = 0
@@ -188,7 +239,7 @@ def read_into(
         if "\t" in line:
             line = line.split("\t")[1].strip()
         form = line.replace("+", "")
-        if form.lower() in ambiguous:
+        if ambiguous is not None and form in ambiguous:
             skipped_ambiguous += 1
             continue
         # Багатослівні записи («а кап+ела») читалці ні до чого: вона дивиться
@@ -356,12 +407,17 @@ def main() -> None:
     print("Дозвільні джерела:")
     for path in args.extra:
         print(f"  {path}")
-    ambiguous = frozenset(
-        line.partition(" = ")[0].strip().lower()
-        for line in args.ambiguous.read_text(encoding="utf-8").splitlines()
-        if " = " in line and not line.startswith("#")
+    ambiguous = Ambiguous(
+        [
+            line.partition(" = ")[0].strip()
+            for line in args.ambiguous.read_text(encoding="utf-8").splitlines()
+            if " = " in line and not line.startswith("#")
+        ]
     )
-    print(f"Омографів (не везем): {len(ambiguous)} з {args.ambiguous.name}")
+    print(
+        f"Омографів (не везем): {len(ambiguous)} з {args.ambiguous.name}; "
+        f"з них загальних слів {len(ambiguous.common)}"
+    )
 
     print("Вернені омографи:")
     for path in args.settled:
